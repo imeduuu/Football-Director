@@ -17,7 +17,9 @@ static int Run(string[] args)
 {
     try
     {
-        if (args.Length == 0 || args[0] != "worldgen") return Usage();
+        if (args.Length == 0) return Usage();
+        if (args[0] == "simulate") return BalanceSimulation.Run(args.Skip(1).ToArray());
+        if (args[0] != "worldgen") return Usage();
         var options = ParseOptions(args.Skip(1).ToArray());
         if (!options.TryGetValue("seed", out var seedText) || !ulong.TryParse(seedText, NumberStyles.None, CultureInfo.InvariantCulture, out var seed) ||
             !options.TryGetValue("clubs", out var clubsText) || !int.TryParse(clubsText, NumberStyles.None, CultureInfo.InvariantCulture, out var clubs) || !new[] { 10, 20, 40 }.Contains(clubs) ||
@@ -131,6 +133,7 @@ static int Run(string[] args)
 static int Usage()
 {
     Console.Error.WriteLine("Usage: BT.Balance worldgen --seed <uint64> --clubs <10|20|40> --export-csv <directory>");
+    Console.Error.WriteLine("       BT.Balance simulate --scenario <id|path.json> --matches <count> --seed <uint64> --output <directory> [--engine-version <V10_2|V10_8|V10_10>]");
     return 2;
 }
 
@@ -218,7 +221,7 @@ static string PlayersCsv(IReadOnlyList<PlayerRow> players)
     rows.AddRange(players.OrderBy(p => p.Player.Id, StringComparer.Ordinal).Select(p => Csv(new[] { p.Player.Id, p.ClubId, p.Name, p.Player.Nationality, I(p.Player.Age), string.Join(';', p.Player.Positions), RoleFor(p.Player.Positions[0]).ToString() }
         .Concat(attrs.Select(a => I(p.Player.VisibleAttributes[Enum.Parse<PlayerAttribute>(a)])))
         .Concat(hidden.Select(a => I(p.Player.HiddenAttributes[Enum.Parse<HiddenAttribute>(a)])))
-        .Concat(new[] { I(p.Ovr), I(p.Potential), I(p.Contract.WeeklyWage), I(p.Contract.DurationYears), p.Contract.PromisedRole.ToString(), I(p.Contract.SigningBonus), I(p.Contract.GoalBonus), I(p.Contract.CleanSheetBonus), p.Contract.ReleaseClause is null ? "" : I(p.Contract.ReleaseClause.Value) }).ToArray())));
+        .Concat(new[] { I(p.Ovr), I(p.Potential), I(p.Contract.WeeklyWage), I(p.Contract.DurationYears), p.Contract.PromisedRole?.ToString() ?? "", I(p.Contract.SigningBonus), I(p.Contract.GoalBonus), I(p.Contract.CleanSheetBonus), p.Contract.ReleaseClause is null ? "" : I(p.Contract.ReleaseClause.Value) }).ToArray())));
     return string.Join("\n", rows) + "\n";
 }
 

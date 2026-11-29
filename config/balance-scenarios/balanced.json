@@ -1,0 +1,31 @@
+{
+  "id": "balanced",
+  "home": {
+    "teamId": "home",
+    "formationId": "4-4-2",
+    "attributeLevel": 60,
+    "fitness": 100,
+    "morale": 60,
+    "tactics": {
+      "mentality": "Balanced",
+      "passing": "Mixed",
+      "pressing": "Medium",
+      "defensiveLine": "Normal",
+      "width": "Normal"
+    }
+  },
+  "away": {
+    "teamId": "away",
+    "formationId": "4-4-2",
+    "attributeLevel": 60,
+    "fitness": 100,
+    "morale": 60,
+    "tactics": {
+      "mentality": "Balanced",
+      "passing": "Mixed",
+      "pressing": "Medium",
+      "defensiveLine": "Normal",
+      "width": "Normal"
+    }
+  }
+}
