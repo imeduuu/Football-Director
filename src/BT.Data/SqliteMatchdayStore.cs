@@ -18,18 +18,58 @@ public sealed class SqliteMatchdayStore : IMatchdayStore
     public T ExecuteTransaction<T>(Func<IMatchdayTransaction, T> operation)
     {
         if (operation == null) throw new ArgumentNullException(nameof(operation));
-        // deferred:false maps to BEGIN IMMEDIATE: acquire the writer reservation before fixture reads.
-        using var transaction = _connection.BeginTransaction(deferred: false);
-        try { var result = operation(new Transaction(_connection, transaction)); transaction.Commit(); return result; }
-        catch { transaction.Rollback(); throw; }
+        while (true)
+        {
+            SqliteTransaction? transaction = null;
+            Transaction? matchdayTransaction = null;
+            try
+            {
+                // Acquire the writer reservation before fixture reads.
+                transaction = _connection.BeginTransaction(deferred: false);
+                matchdayTransaction = new Transaction(_connection, transaction);
+                var result = operation(matchdayTransaction);
+                transaction.Commit();
+                return result;
+            }
+            catch (SqliteException exception) when (matchdayTransaction?.IsResultUniqueViolation(exception) == true)
+            {
+                transaction!.Rollback();
+                if (!matchdayTransaction.HasConfirmedResultCollision())
+                    throw;
+            }
+            catch
+            {
+                transaction?.Rollback();
+                throw;
+            }
+            finally
+            {
+                transaction?.Dispose();
+            }
+        }
     }
 
     private sealed class Transaction : IMatchdayTransaction
     {
         private readonly SqliteConnection c; private readonly SqliteTransaction t;
+        private readonly HashSet<string> attemptedResultFixtures = new(StringComparer.Ordinal);
         public Transaction(SqliteConnection connection, SqliteTransaction transaction) { c=connection; t=transaction; }
         private SqliteCommand Cmd(string sql) { var x=c.CreateCommand(); x.Transaction=t; x.CommandText=sql; return x; }
         private static void P(SqliteCommand x, string n, object? v) => x.Parameters.AddWithValue(n, v ?? DBNull.Value);
+        public bool IsResultUniqueViolation(SqliteException exception) =>
+            exception.SqliteExtendedErrorCode == 2067 &&
+            exception.Message.Contains("matches.fixture_id", StringComparison.Ordinal);
+        public bool HasConfirmedResultCollision()
+        {
+            foreach (var fixtureId in attemptedResultFixtures)
+            {
+                using var q = c.CreateCommand();
+                q.CommandText = "SELECT 1 FROM matches WHERE fixture_id=$fixture;";
+                q.Parameters.AddWithValue("$fixture", fixtureId);
+                if (q.ExecuteScalar() is not null) return true;
+            }
+            return false;
+        }
         public IReadOnlyList<MatchdayFixture> GetFixtures(string competitionId,string seasonId,int round)
         {
             using var q=Cmd("SELECT f.fixture_id,f.home_club_id,f.away_club_id,f.status,coalesce(ctx.is_knockout,0) FROM fixtures f LEFT JOIN fixture_match_context ctx ON ctx.fixture_id=f.fixture_id WHERE f.season_id=$season AND f.round_no=$round AND f.status IN ('scheduled','played') AND (ctx.competition_id=$competition OR ctx.fixture_id IS NULL) ORDER BY f.fixture_id;");
@@ -50,6 +90,7 @@ public sealed class SqliteMatchdayStore : IMatchdayStore
         public void ApplyMatch(ProcessedMatch m)
         {
             var report=m.Report ?? m.Headless!.Report; var f=m.Fixture;
+            attemptedResultFixtures.Add(f.MatchId);
             string rules; string comp;
             using(var q=Cmd("SELECT competition_id,competition_rules_json FROM fixture_match_context WHERE fixture_id=$id;"))
             { P(q,"$id",f.MatchId); using var r=q.ExecuteReader(); if(!r.Read()) throw new InvalidOperationException("Missing fixture match context."); comp=r.GetString(0); rules=r.GetString(1); }
@@ -146,6 +187,15 @@ public sealed class SqliteMatchdayStore : IMatchdayStore
             var id=player+":"+group+":"+comp;
             using var q=Cmd("INSERT INTO player_discipline(player_id,accumulation_group,yellow_count,service_competition_id,pending_matches,cause,origin_fixture_id,rule_version,discipline_id,source_competition_id,rules_package_id) VALUES($p,$g,$yellow,$service,$ban,$cause,$fixture,$version,$id,$source,$package) ON CONFLICT(player_id,accumulation_group,service_competition_id) DO UPDATE SET yellow_count=excluded.yellow_count,pending_matches=player_discipline.pending_matches+excluded.pending_matches,cause=CASE WHEN excluded.pending_matches>0 THEN excluded.cause ELSE player_discipline.cause END,origin_fixture_id=CASE WHEN excluded.pending_matches>0 THEN excluded.origin_fixture_id ELSE player_discipline.origin_fixture_id END,rule_version=excluded.rule_version,discipline_id=excluded.discipline_id,source_competition_id=CASE WHEN excluded.pending_matches>0 THEN excluded.source_competition_id ELSE player_discipline.source_competition_id END,rules_package_id=excluded.rules_package_id;");
             P(q,"$p",player);P(q,"$g",group);P(q,"$yellow",yellow);P(q,"$service",comp);P(q,"$ban",addBan);P(q,"$cause",cause);P(q,"$fixture",fixture);P(q,"$version",version);P(q,"$id",id);P(q,"$source",sourceComp??comp);P(q,"$package",packageId??comp);q.ExecuteNonQuery();
+        }
+        public IReadOnlyList<ConfirmedMatchResult> GetConfirmedMatchResults(string competitionId,string seasonId,int round)
+        {
+            using var q=Cmd("SELECT m.fixture_id,m.home_club_id,m.away_club_id,m.home_score,m.away_score FROM matches m JOIN fixtures f ON f.fixture_id=m.fixture_id JOIN fixture_match_context x ON x.fixture_id=f.fixture_id WHERE f.season_id=$season AND f.round_no=$round AND x.competition_id=$competition ORDER BY m.fixture_id;");
+            P(q,"$season",seasonId);P(q,"$round",round);P(q,"$competition",competitionId);
+            using var r=q.ExecuteReader();var list=new List<ConfirmedMatchResult>();
+            while(r.Read()) list.Add(new ConfirmedMatchResult(r.GetString(0),
+                new LeagueResult(r.GetString(1),r.GetString(2),r.GetInt32(3),r.GetInt32(4))));
+            return list;
         }
         public IReadOnlyList<LeagueResult> GetCompletedLeagueResults(string competitionId,string seasonId)
         { using var q=Cmd("SELECT m.home_club_id,m.away_club_id,m.home_score,m.away_score FROM matches m JOIN fixtures f ON f.fixture_id=m.fixture_id JOIN fixture_match_context x ON x.fixture_id=f.fixture_id WHERE f.season_id=$season AND x.competition_id=$competition AND x.is_knockout=0 ORDER BY f.fixture_id;");P(q,"$season",seasonId);P(q,"$competition",competitionId);using var r=q.ExecuteReader();var list=new List<LeagueResult>();while(r.Read())list.Add(new LeagueResult(r.GetString(0),r.GetString(1),r.GetInt32(2),r.GetInt32(3)));return list; }

@@ -19,6 +19,9 @@ public sealed class MatchdayProcessorTests
 
         Assert.Empty(result.Matches);
         Assert.Equal(2, result.Standings.Count);
+        Assert.Single(result.ConfirmedResults);
+        Assert.Equal("match-1", result.ConfirmedResults[0].FixtureId);
+        Assert.Equal(2, result.ConfirmedResults[0].Result.HomeGoals);
         Assert.True(tx.StandingsReplaced);
         Assert.Equal(0, tx.AppliedMatches);
     }
@@ -60,6 +63,8 @@ public sealed class MatchdayProcessorTests
         public MatchInput CreateMatchInput(MatchdayFixture fixture, ulong seed, bool isUserMatch) =>
             throw new InvalidOperationException("Processed matches must not be prepared for simulation.");
         public void ApplyMatch(ProcessedMatch match) => AppliedMatches++;
+        public IReadOnlyList<ConfirmedMatchResult> GetConfirmedMatchResults(string competitionId, string seasonId, int round) =>
+            new[] { new ConfirmedMatchResult("match-1", new LeagueResult("club-a", "club-b", 2, 1)) };
         public IReadOnlyList<LeagueResult> GetCompletedLeagueResults(string competitionId, string seasonId) =>
             Array.Empty<LeagueResult>();
         public IReadOnlyList<string> GetClubIds(string competitionId, string seasonId) => new[] { "club-a", "club-b" };

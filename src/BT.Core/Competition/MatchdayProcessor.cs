@@ -87,7 +87,8 @@ public sealed class MatchdayProcessor
                     points, competitionId, seasonId).ToArray();
                 tx.ReplaceStandings(competitionId, seasonId, table);
             }
-            return new MatchdayResult(processed, table);
+            var confirmedResults = tx.GetConfirmedMatchResults(competitionId, seasonId, round);
+            return new MatchdayResult(processed, table, confirmedResults);
         });
     }
 
@@ -159,6 +160,7 @@ public interface IMatchdayTransaction
     MatchInput CreateMatchInput(MatchdayFixture fixture, ulong seed, bool isUserMatch);
     /// <summary>Atomically persists match and events, discipline, injuries, FIT/MOR, stats and fixture status.</summary>
     void ApplyMatch(ProcessedMatch match);
+    IReadOnlyList<ConfirmedMatchResult> GetConfirmedMatchResults(string competitionId, string seasonId, int round);
     IReadOnlyList<LeagueResult> GetCompletedLeagueResults(string competitionId, string seasonId);
     IReadOnlyList<string> GetClubIds(string competitionId, string seasonId);
     void ReplaceStandings(string competitionId, string seasonId, IReadOnlyList<LeagueStanding> standings);
@@ -176,6 +178,7 @@ public sealed class MatchdayFixture
     public MatchdayFixture(string matchId, string homeClubId, string awayClubId,
         MatchCompetition competition, bool isProcessed = false)
     {
+        // MatchId is the stable fixture_id used as the persisted idempotency key.
         MatchId = Required(matchId, nameof(matchId)); HomeClubId = Required(homeClubId, nameof(homeClubId));
         AwayClubId = Required(awayClubId, nameof(awayClubId));
         if (HomeClubId == AwayClubId) throw new ArgumentException("A club cannot play itself.");
@@ -201,9 +204,31 @@ public sealed class ProcessedMatch
 
 public sealed class MatchdayResult
 {
-    internal MatchdayResult(IReadOnlyList<ProcessedMatch> matches, IReadOnlyList<LeagueStanding> standings)
-    { Matches = Array.AsReadOnly(matches.ToArray()); Standings = Array.AsReadOnly(standings.ToArray()); }
+    internal MatchdayResult(IReadOnlyList<ProcessedMatch> matches, IReadOnlyList<LeagueStanding> standings,
+        IReadOnlyList<ConfirmedMatchResult> confirmedResults)
+    {
+        Matches = Array.AsReadOnly(matches.ToArray());
+        Standings = Array.AsReadOnly(standings.ToArray());
+        ConfirmedResults = Array.AsReadOnly(confirmedResults.ToArray());
+    }
     public IReadOnlyList<ProcessedMatch> Matches { get; } public IReadOnlyList<LeagueStanding> Standings { get; }
+    /// <summary>Authoritative persisted results for every fixture in the closed round.</summary>
+    public IReadOnlyList<ConfirmedMatchResult> ConfirmedResults { get; }
     /// <summary>The user's full report, or null when their fixture was already processed or absent.</summary>
     public MatchReport? UserMatchReport => Matches.FirstOrDefault(match => match.IsUserMatch)?.Report;
+}
+
+/// <summary>A persisted, authoritative result identified by its stable fixture id.</summary>
+public sealed class ConfirmedMatchResult
+{
+    public ConfirmedMatchResult(string fixtureId, LeagueResult result)
+    {
+        if (string.IsNullOrWhiteSpace(fixtureId))
+            throw new ArgumentException("Fixture id is required.", nameof(fixtureId));
+        FixtureId = fixtureId;
+        Result = result ?? throw new ArgumentNullException(nameof(result));
+    }
+
+    public string FixtureId { get; }
+    public LeagueResult Result { get; }
 }

@@ -1,6 +1,8 @@
 using System;
 using System.IO;
 using System.Linq;
+using System.Threading;
+using System.Threading.Tasks;
 using BT.Core;
 using BT.Core.Competition;
 using BT.Core.Domain;
@@ -82,6 +84,8 @@ public sealed class SqliteMatchdayStoreTests
             Assert.Equal(4L, Scalar(save.Connection, "SELECT count(*) FROM standings WHERE played=1;"));
             Assert.True(Convert.ToInt64(Scalar(save.Connection, "SELECT count(*) FROM match_events;")) > 0);
             Assert.Equal(result.Matches.Sum(match => (long)(match.Report ?? match.Headless!.Report).Events.Count), Convert.ToInt64(Scalar(save.Connection, "SELECT count(*) FROM match_event_records;")));
+            Assert.Equal(0L, Scalar(save.Connection,
+                "SELECT count(*) FROM (SELECT match_id FROM match_event_records GROUP BY match_id HAVING min(event_no)<>1 OR max(event_no)<>count(*));"));
             var reports=result.Matches.Select(match=>match.Report ?? match.Headless!.Report).ToArray();
             Assert.Equal(reports.Sum(report=>(long)report.Injuries.Count),Convert.ToInt64(Scalar(save.Connection,"SELECT count(*) FROM player_match_injuries;")));
             Assert.Equal(reports.SelectMany(report=>report.Injuries).Select(injury=>injury.PlayerId).Distinct(StringComparer.Ordinal).Count(),Convert.ToInt32(Scalar(save.Connection,"SELECT count(*) FROM player_availability;")));
@@ -90,6 +94,93 @@ public sealed class SqliteMatchdayStoreTests
             Assert.Equal(0L, Scalar(save.Connection, "SELECT count(*) FROM player_discipline WHERE discipline_id='' OR source_competition_id='' OR rules_package_id='';"));
             Assert.Equal(0L, Scalar(save.Connection, "SELECT count(*) FROM player_discipline WHERE rules_package_id<>'slice-league' OR rule_version<>'1.0.0';"));
             Assert.True(Convert.ToInt32(Scalar(save.Connection,"SELECT min(fit) FROM players;"))<100);
+        });
+    }
+
+    [Fact]
+    public void RetryReturnsConfirmedResultsWithoutResimulationOrReapplyingEffects()
+    {
+        WithSave(save =>
+        {
+            SeedMatchday(save.Connection);
+            var first = RunMatchday(save.Connection);
+            var playerState = Scalar(save.Connection,
+                "SELECT group_concat(player_id || ':' || fit || ':' || morale,'|') FROM (SELECT player_id,fit,morale FROM players ORDER BY player_id);");
+            var eventCount = Scalar(save.Connection, "SELECT count(*) FROM match_event_records;");
+            using (var duplicate = save.Connection.CreateCommand())
+            {
+                duplicate.CommandText = @"INSERT INTO matches(match_id,fixture_id,home_club_id,away_club_id,home_score,away_score,seed,engine_version,rules_version,home_xg,away_xg,duration_minutes)
+SELECT 'duplicate-result',fixture_id,home_club_id,away_club_id,home_score,away_score,seed,engine_version,rules_version,home_xg,away_xg,duration_minutes
+FROM matches WHERE fixture_id='fixture-a';";
+                Assert.Throws<Microsoft.Data.Sqlite.SqliteException>(() => duplicate.ExecuteNonQuery());
+            }
+
+            var retry = RunMatchday(save.Connection, new RejectingSimulator());
+
+            Assert.Empty(retry.Matches);
+            Assert.Equal(2, retry.ConfirmedResults.Count);
+            Assert.Equal(first.ConfirmedResults.Count, retry.ConfirmedResults.Count);
+            for (var i = 0; i < first.ConfirmedResults.Count; i++)
+            {
+                Assert.Equal(first.ConfirmedResults[i].FixtureId, retry.ConfirmedResults[i].FixtureId);
+                Assert.Equal(first.ConfirmedResults[i].Result.HomeClubId, retry.ConfirmedResults[i].Result.HomeClubId);
+                Assert.Equal(first.ConfirmedResults[i].Result.AwayClubId, retry.ConfirmedResults[i].Result.AwayClubId);
+                Assert.Equal(first.ConfirmedResults[i].Result.HomeGoals, retry.ConfirmedResults[i].Result.HomeGoals);
+                Assert.Equal(first.ConfirmedResults[i].Result.AwayGoals, retry.ConfirmedResults[i].Result.AwayGoals);
+            }
+            Assert.Equal(2L, Scalar(save.Connection, "SELECT count(*) FROM matches;"));
+            Assert.Equal(2L, Scalar(save.Connection, "SELECT count(DISTINCT fixture_id) FROM matches;"));
+            Assert.Equal(eventCount, Scalar(save.Connection, "SELECT count(*) FROM match_event_records;"));
+            Assert.Equal(playerState, Scalar(save.Connection,
+                "SELECT group_concat(player_id || ':' || fit || ':' || morale,'|') FROM (SELECT player_id,fit,morale FROM players ORDER BY player_id);"));
+            Assert.Equal(first.Standings.Select(standing => standing.Points),
+                retry.Standings.Select(standing => standing.Points));
+        });
+    }
+
+    [Fact]
+    public void ConcurrentMatchdayClosuresSerializeAndPersistOneResultPerFixture()
+    {
+        WithSharedSaves((firstSave, secondSave) =>
+        {
+            SeedMatchday(firstSave.Connection);
+            using var entered = new ManualResetEventSlim();
+            using var release = new ManualResetEventSlim();
+            using var secondStarted = new ManualResetEventSlim();
+            var firstSimulator = new BlockingSimulator(CreateSimulator(), entered, release);
+            var firstTask = Task.Run(() => RunMatchday(firstSave.Connection, firstSimulator));
+            Assert.True(entered.Wait(TimeSpan.FromSeconds(10)), "The first closure did not enter simulation.");
+            var secondTask = Task.Run(() =>
+            {
+                secondStarted.Set();
+                return RunMatchday(secondSave.Connection, new RejectingSimulator());
+            });
+
+            try
+            {
+                Assert.True(secondStarted.Wait(TimeSpan.FromSeconds(10)), "The second closure did not start.");
+                Assert.False(secondTask.Wait(TimeSpan.FromMilliseconds(250)),
+                    "The second closure should wait for the first SQLite write transaction.");
+            }
+            finally
+            {
+                release.Set();
+            }
+
+            Assert.True(Task.WaitAll(new Task[] { firstTask, secondTask }, TimeSpan.FromSeconds(15)),
+                "Both SQLite closures should finish after the first transaction commits.");
+            var first = firstTask.GetAwaiter().GetResult();
+            var second = secondTask.GetAwaiter().GetResult();
+
+            Assert.Equal(2, first.Matches.Count);
+            Assert.Equal(2, first.ConfirmedResults.Count);
+            Assert.Empty(second.Matches);
+            Assert.Equal(2, second.ConfirmedResults.Count);
+            Assert.Equal(2, firstSimulator.Calls);
+            Assert.Equal(2L, Scalar(firstSave.Connection, "SELECT count(*) FROM matches;"));
+            Assert.Equal(2L, Scalar(firstSave.Connection, "SELECT count(DISTINCT fixture_id) FROM matches;"));
+            Assert.Equal(0L, Scalar(firstSave.Connection,
+                "SELECT count(*) FROM (SELECT match_id,event_no FROM match_event_records GROUP BY match_id,event_no HAVING count(*)>1);"));
         });
     }
 
@@ -214,12 +305,16 @@ INSERT INTO standings(season_id,club_id,played,won,drawn,lost,goals_for,goals_ag
     private static string DbPosition(Position p) => p switch
     { Position.Goalkeeper=>"GK",Position.CentreBack=>"CB",Position.LeftBack=>"LB",Position.RightBack=>"RB",Position.DefensiveMidfielder=>"DM",Position.CentralMidfielder=>"CM",Position.AttackingMidfielder=>"AM",Position.LeftWinger=>"LW",Position.RightWinger=>"RW",Position.Striker=>"ST",_=>throw new ArgumentOutOfRangeException(nameof(p)) };
 
-    private static MatchdayResult RunMatchday(Microsoft.Data.Sqlite.SqliteConnection connection)
+    private static MatchdayResult RunMatchday(Microsoft.Data.Sqlite.SqliteConnection connection,
+        IMatchdaySimulator? simulator = null)
     {
-        var simulator=new MatchdaySimulator(ParamsConfig.Load(Path.Combine(AppContext.BaseDirectory,"config","params.json")),
-            FormationCatalog.Load(Path.Combine(AppContext.BaseDirectory,"config","formations.json")));
-        return new MatchdayProcessor(new SqliteMatchdayStore(connection),simulator).Process(123,"league",1,1,"season","home",new PointsRules(3,1,0));
+        return new MatchdayProcessor(new SqliteMatchdayStore(connection), simulator ?? CreateSimulator())
+            .Process(123,"league",1,1,"season","home",new PointsRules(3,1,0));
     }
+
+    private static MatchdaySimulator CreateSimulator() =>
+        new(ParamsConfig.Load(Path.Combine(AppContext.BaseDirectory,"config","params.json")),
+            FormationCatalog.Load(Path.Combine(AppContext.BaseDirectory,"config","formations.json")));
 
     private static void Seed(SqliteSaveDatabase save)
     {
@@ -234,5 +329,65 @@ INSERT INTO standings(season_id,club_id,played,won,drawn,lost,goals_for,goals_ag
         var path = Path.Combine(Path.GetTempPath(), "bt-matchday-" + Guid.NewGuid().ToString("N") + ".sqlite");
         try { using var save = SqliteSaveDatabase.Open(path); test(save); }
         finally { if (File.Exists(path)) File.Delete(path); if (File.Exists(path + "-wal")) File.Delete(path + "-wal"); if (File.Exists(path + "-shm")) File.Delete(path + "-shm"); }
+    }
+
+    private static void WithSharedSaves(Action<SqliteSaveDatabase, SqliteSaveDatabase> test)
+    {
+        var path = Path.Combine(Path.GetTempPath(), "bt-concurrent-matchday-" + Guid.NewGuid().ToString("N") + ".sqlite");
+        try
+        {
+            using var first = SqliteSaveDatabase.Open(path);
+            using var second = SqliteSaveDatabase.Open(path);
+            test(first, second);
+        }
+        finally
+        {
+            if (File.Exists(path)) File.Delete(path);
+            if (File.Exists(path + "-wal")) File.Delete(path + "-wal");
+            if (File.Exists(path + "-shm")) File.Delete(path + "-shm");
+        }
+    }
+
+    private sealed class RejectingSimulator : IMatchdaySimulator
+    {
+        public MatchReport SimulateFull(MatchInput input) => throw new InvalidOperationException("A confirmed match must not be simulated again.");
+        public HeadlessMatchResult SimulateHeadless(MatchInput input) => throw new InvalidOperationException("A confirmed match must not be simulated again.");
+    }
+
+    private sealed class BlockingSimulator : IMatchdaySimulator
+    {
+        private readonly IMatchdaySimulator _inner;
+        private readonly ManualResetEventSlim _entered;
+        private readonly ManualResetEventSlim _release;
+        private int _calls;
+
+        public BlockingSimulator(IMatchdaySimulator inner, ManualResetEventSlim entered, ManualResetEventSlim release)
+        {
+            _inner = inner;
+            _entered = entered;
+            _release = release;
+        }
+
+        public int Calls => Volatile.Read(ref _calls);
+
+        public MatchReport SimulateFull(MatchInput input)
+        {
+            BlockFirstCall();
+            return _inner.SimulateFull(input);
+        }
+
+        public HeadlessMatchResult SimulateHeadless(MatchInput input)
+        {
+            BlockFirstCall();
+            return _inner.SimulateHeadless(input);
+        }
+
+        private void BlockFirstCall()
+        {
+            if (Interlocked.Increment(ref _calls) != 1) return;
+            _entered.Set();
+            if (!_release.Wait(TimeSpan.FromSeconds(10)))
+                throw new TimeoutException("Timed out waiting to release the first match simulation.");
+        }
     }
 }
