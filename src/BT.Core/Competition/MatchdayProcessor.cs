@@ -69,6 +69,9 @@ public sealed class MatchdayProcessor
                 if (!string.Equals(input.HomeTeam.TeamId, fixture.HomeClubId, StringComparison.Ordinal) ||
                     !string.Equals(input.AwayTeam.TeamId, fixture.AwayClubId, StringComparison.Ordinal))
                     throw new InvalidOperationException("Match input participants do not match the fixture.");
+                var requiresKnockoutInput = fixture.Competition == MatchCompetition.Cup;
+                if (input.IsKnockout != requiresKnockoutInput)
+                    throw new InvalidOperationException("Match input knockout mode does not match the fixture competition.");
                 var result = userMatch
                     ? new ProcessedMatch(fixture, seed, true, input, _simulator.SimulateFull(input))
                     : new ProcessedMatch(fixture, seed, false, input, _simulator.SimulateHeadless(input));
@@ -95,6 +98,12 @@ public sealed class MatchdayProcessor
     private static void ValidateResult(ProcessedMatch match)
     {
         if (match.Score is null) throw new InvalidOperationException("Simulator returned a result without a score.");
+        var authoritativeReport = match.Report ?? match.Headless?.Report;
+        if (authoritativeReport is null) throw new InvalidOperationException("Simulator returned no authoritative match report.");
+        if (authoritativeReport.Seed != match.Seed)
+            throw new InvalidOperationException("Simulator report seed does not match the deterministic fixture seed.");
+        if (authoritativeReport.EngineVersion != match.Input.EngineVersion)
+            throw new InvalidOperationException("Simulator report engine version does not match the match input.");
         var home = match.Fixture.HomeClubId;
         var away = match.Fixture.AwayClubId;
         var homePlayers = match.Input.HomeTeam.Starters.Concat(match.Input.HomeTeam.Substitutes)

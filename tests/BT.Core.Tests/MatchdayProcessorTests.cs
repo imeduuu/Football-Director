@@ -68,6 +68,16 @@ public sealed class MatchdayProcessorTests
         Assert.Equal(2, tx.AppliedMatches);
     }
 
+    [Fact]
+    public void RejectsSimulatorReportWithASeedThatDiffersFromTheFixtureSeed()
+    {
+        var tx = new MixedFakeTransaction();
+        var processor = new MatchdayProcessor(new FakeStore(tx), new WrongSeedSimulator(CreateSimulator()));
+
+        Assert.Throws<InvalidOperationException>(() => processor.Process(123, "league", 1, 1,
+            "season-1", "club-a", new PointsRules(3, 1, 0)));
+    }
+
     private static MatchdaySimulator CreateSimulator() => new(
         ParamsConfig.Load(Path.Combine(AppContext.BaseDirectory, "config", "params.json")),
         FormationCatalog.Load(Path.Combine(AppContext.BaseDirectory, "config", "formations.json")));
@@ -124,6 +134,24 @@ public sealed class MatchdayProcessorTests
         {
             HeadlessCalls++;
             return _inner.SimulateHeadless(input);
+        }
+    }
+
+    private sealed class WrongSeedSimulator : IMatchdaySimulator
+    {
+        private readonly IMatchdaySimulator _inner;
+        public WrongSeedSimulator(IMatchdaySimulator inner) => _inner = inner;
+        public MatchReport SimulateFull(MatchInput input)
+        {
+            var report = _inner.SimulateFull(input);
+            return new MatchReport(report.Score, report.Goalscorers, report.Events, report.Home, report.Away,
+                report.DurationMinutes, null, input.Seed + 1, report.EngineVersion,
+                report.RegulationScore, report.FitnessIntensity);
+        }
+        public HeadlessMatchResult SimulateHeadless(MatchInput input)
+        {
+            var report = SimulateFull(input);
+            return report.ToHeadlessResult();
         }
     }
 
