@@ -72,7 +72,7 @@ public sealed class SqliteMatchdayStore : IMatchdayStore
         }
         public IReadOnlyList<MatchdayFixture> GetFixtures(string competitionId,string seasonId,int round)
         {
-            using var q=Cmd("SELECT f.fixture_id,f.home_club_id,f.away_club_id,f.status,coalesce(ctx.is_knockout,0) FROM fixtures f LEFT JOIN fixture_match_context ctx ON ctx.fixture_id=f.fixture_id WHERE f.season_id=$season AND f.round_no=$round AND f.status IN ('scheduled','played') AND (ctx.competition_id=$competition OR ctx.fixture_id IS NULL) ORDER BY f.fixture_id;");
+            using var q=Cmd("SELECT f.fixture_id,f.home_club_id,f.away_club_id,f.status,coalesce(ctx.is_knockout,0) FROM fixtures f LEFT JOIN fixture_match_context ctx ON ctx.fixture_id=f.fixture_id WHERE f.season_id=$season AND f.round_no=$round AND f.status IN ('scheduled','postponed','played') AND (ctx.competition_id=$competition OR ctx.fixture_id IS NULL) ORDER BY f.fixture_id;");
             P(q,"$competition",competitionId); P(q,"$season",seasonId); P(q,"$round",round); using var r=q.ExecuteReader(); var rows=new List<MatchdayFixture>();
             while(r.Read()) rows.Add(new MatchdayFixture(r.GetString(0),r.GetString(1),r.GetString(2), r.GetInt32(4)==1 ? MatchCompetition.Cup : MatchCompetition.League,r.GetString(3)=="played"));
             return rows;
