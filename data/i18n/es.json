@@ -11,5 +11,16 @@
       "one": "{count} jugador",
       "other": "{count} jugadores"
     }
+  },
+  "match": {
+    "factors": {
+      "xg_advantage": "{team} creó las ocasiones de mayor calidad",
+      "balanced_chances": "El partido tuvo ocasiones de calidad equilibrada",
+      "left_lane_dominance": "{team} dominó el carril izquierdo",
+      "centre_lane_dominance": "{team} dominó el carril central",
+      "right_lane_dominance": "{team} dominó el carril derecho",
+      "midfield_battle": "El mediocampo estuvo parejo",
+      "midfield_control": "{team} controló el mediocampo frente a {opponent}"
+    }
   }
 }

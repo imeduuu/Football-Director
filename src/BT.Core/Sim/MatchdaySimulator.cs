@@ -261,7 +261,8 @@ public sealed class MatchdaySimulator : BT.Core.Competition.IMatchdaySimulator
         return new MatchTeamReport(possession, shots[side], onTarget[side], xg[side], new MatchZoneMap(grid), ratings,
             Count(MatchEventType.ClearChance), Count(MatchEventType.PassCompleted), Count(MatchEventType.PassAttempt),
             Count(MatchEventType.DefensiveActionWon) + Count(MatchEventType.TackleWon) + Count(MatchEventType.InterceptionWon),
-            Count(MatchEventType.Foul), Count(MatchEventType.Corner), Count(MatchEventType.TackleWon), Count(MatchEventType.InterceptionWon));
+            Count(MatchEventType.Foul), Count(MatchEventType.Corner), Count(MatchEventType.TackleWon), Count(MatchEventType.InterceptionWon),
+            teamId);
     }
 
     private IReadOnlyList<FormationPoint> GetPoints(MatchTeamInput team)

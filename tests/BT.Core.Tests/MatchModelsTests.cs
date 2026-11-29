@@ -65,6 +65,31 @@ public sealed class MatchModelsTests
     }
 
     [Fact]
+    public void MatchReportGeneratesThreeLocalizedExplanatoryFactors()
+    {
+        var home = new MatchTeamReport(62, 10, 5, 2.1,
+            new MatchZoneMap(new[] { 5, 2, 1, 6, 3, 2, 7, 2, 1 }),
+            Array.Empty<MatchPlayerRating>(),
+            defensiveActionsWon: 20, teamId: "home");
+        var away = new MatchTeamReport(38, 6, 2, 0.8,
+            new MatchZoneMap(new[] { 2, 2, 4, 2, 3, 5, 1, 2, 6 }),
+            Array.Empty<MatchPlayerRating>(),
+            defensiveActionsWon: 12, teamId: "away");
+
+        var report = new MatchReport(new MatchScore(2, 0), Array.Empty<MatchScorer>(),
+            Array.Empty<MatchEvent>(), home, away);
+
+        Assert.Equal(3, report.ExplanatoryFactors.Count);
+        Assert.All(report.ExplanatoryFactors, factor =>
+        {
+            Assert.StartsWith("match.factors.", factor.LocalizationKey);
+            Assert.NotEmpty(factor.LocalizationKey);
+        });
+        Assert.Contains(report.ExplanatoryFactors,
+            factor => factor.Key == "match.factors.left_lane_dominance");
+    }
+
+    [Fact]
     public void MatchReportRejectsEventsOutsideChronologicalOrder()
     {
         var events = new[]

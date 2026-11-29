@@ -577,7 +577,7 @@ public sealed class MatchTeamReport
         MatchZoneMap zones, IReadOnlyList<MatchPlayerRating> ratings,
         int clearChances = 0, int passesCompleted = 0, int passesAttempted = 0,
         int defensiveActionsWon = 0, int fouls = 0, int corners = 0,
-        int tacklesWon = 0, int interceptionsWon = 0)
+        int tacklesWon = 0, int interceptionsWon = 0, string teamId = "")
     {
         if (double.IsNaN(possession) || double.IsInfinity(possession) || possession < 0.0 || possession > 100.0)
             throw new ArgumentOutOfRangeException(nameof(possession));
@@ -595,6 +595,7 @@ public sealed class MatchTeamReport
         DefensiveActionsWon = defensiveActionsWon; Fouls = fouls; Corners = corners;
         TacklesWon = tacklesWon; InterceptionsWon = interceptionsWon;
         Zones = zones ?? throw new ArgumentNullException(nameof(zones));
+        TeamId = teamId ?? string.Empty;
         if (ratings is null) throw new ArgumentNullException(nameof(ratings));
         var ratingSnapshot = ratings.ToArray();
         if (ratingSnapshot.Any(rating => rating is null) ||
@@ -617,6 +618,112 @@ public sealed class MatchTeamReport
     public int Corners { get; }
     public MatchZoneMap Zones { get; }
     public IReadOnlyList<MatchPlayerRating> Ratings { get; }
+    public string TeamId { get; }
+}
+
+/// <summary>Localized explanation for a match result; Key is resolved through the UI catalog.</summary>
+public sealed class MatchExplanatoryFactor
+{
+    public MatchExplanatoryFactor(string key, IReadOnlyDictionary<string, object?>? variables = null)
+    {
+        if (string.IsNullOrWhiteSpace(key))
+            throw new ArgumentException("A localization key is required.", nameof(key));
+        var snapshot = new SortedDictionary<string, object?>(StringComparer.Ordinal);
+        if (variables is not null)
+        {
+            foreach (var pair in variables)
+                snapshot.Add(pair.Key, pair.Value);
+        }
+        Key = key;
+        Variables = new System.Collections.ObjectModel.ReadOnlyDictionary<string, object?>(snapshot);
+    }
+
+    public string Key { get; }
+    /// <summary>Alias for callers that use the term localization key explicitly.</summary>
+    public string LocalizationKey => Key;
+    public IReadOnlyDictionary<string, object?> Variables { get; }
+}
+
+public static class MatchExplanatoryFactorGenerator
+{
+    public static IReadOnlyList<MatchExplanatoryFactor> Generate(
+        MatchScore score, MatchTeamReport home, MatchTeamReport away,
+        IReadOnlyList<MatchEvent> events)
+    {
+        if (score is null) throw new ArgumentNullException(nameof(score));
+        if (home is null) throw new ArgumentNullException(nameof(home));
+        if (away is null) throw new ArgumentNullException(nameof(away));
+        if (events is null) throw new ArgumentNullException(nameof(events));
+
+        var homeId = string.IsNullOrEmpty(home.TeamId) ? "home" : home.TeamId;
+        var awayId = string.IsNullOrEmpty(away.TeamId) ? "away" : away.TeamId;
+        var factors = new List<MatchExplanatoryFactor>(3);
+
+        var xgDifference = home.ExpectedGoals - away.ExpectedGoals;
+        if (Absolute(xgDifference) >= 0.25)
+        {
+            var leaderId = xgDifference > 0 ? homeId : awayId;
+            factors.Add(new MatchExplanatoryFactor("match.factors.xg_advantage",
+                new Dictionary<string, object?> { ["team"] = leaderId }));
+        }
+        else
+        {
+            factors.Add(new MatchExplanatoryFactor("match.factors.balanced_chances"));
+        }
+
+        var homeLane = DominantLane(home.Zones);
+        var awayLane = DominantLane(away.Zones);
+        var laneDifference = LaneTotal(home.Zones, homeLane) - LaneTotal(away.Zones, awayLane);
+        if (laneDifference == 0)
+        {
+            factors.Add(new MatchExplanatoryFactor("match.factors.midfield_battle"));
+        }
+        else
+        {
+            var laneTeamId = laneDifference > 0 ? homeId : awayId;
+            var lane = laneDifference > 0 ? homeLane : awayLane;
+            var laneKey = lane switch
+            {
+                0 => "match.factors.left_lane_dominance",
+                1 => "match.factors.centre_lane_dominance",
+                _ => "match.factors.right_lane_dominance"
+            };
+            factors.Add(new MatchExplanatoryFactor(laneKey,
+                new Dictionary<string, object?> { ["team"] = laneTeamId }));
+        }
+
+        var homeMidfield = home.DefensiveActionsWon + home.Possession;
+        var awayMidfield = away.DefensiveActionsWon + away.Possession;
+        if (Absolute(homeMidfield - awayMidfield) < 5.0)
+        {
+            factors.Add(new MatchExplanatoryFactor("match.factors.midfield_battle"));
+        }
+        else
+        {
+            var leaderId = homeMidfield > awayMidfield ? homeId : awayId;
+            var loserId = leaderId == homeId ? awayId : homeId;
+            factors.Add(new MatchExplanatoryFactor("match.factors.midfield_control",
+                new Dictionary<string, object?> { ["team"] = leaderId, ["opponent"] = loserId }));
+        }
+
+        return Array.AsReadOnly(factors.ToArray());
+    }
+
+    private static int DominantLane(MatchZoneMap zones)
+    {
+        var left = zones.Cells[0] + zones.Cells[3] + zones.Cells[6];
+        var centre = zones.Cells[1] + zones.Cells[4] + zones.Cells[7];
+        var right = zones.Cells[2] + zones.Cells[5] + zones.Cells[8];
+        if (centre >= left && centre >= right) return 1;
+        return left >= right ? 0 : 2;
+    }
+
+    private static int LaneTotal(MatchZoneMap zones, int lane)
+    {
+        return zones.Cells[lane] + zones.Cells[lane + 3] + zones.Cells[lane + 6];
+    }
+
+    private static double Absolute(double value) => value < 0 ? -value : value;
 }
 
 /// <summary>Immutable match result, including statistics, ratings and chronological events.</summary>
@@ -626,7 +733,8 @@ public sealed class MatchReport
         IReadOnlyList<MatchEvent> events, MatchTeamReport home, MatchTeamReport away,
         int durationMinutes = 90, PenaltyShootoutState? shootout = null,
         ulong seed = 0, EngineVersion engineVersion = EngineVersion.V10_10,
-        MatchScore? regulationScore = null, double fitnessIntensity = 1.0)
+        MatchScore? regulationScore = null, double fitnessIntensity = 1.0,
+        IReadOnlyList<MatchExplanatoryFactor>? explanatoryFactors = null)
     {
         Score = score ?? throw new ArgumentNullException(nameof(score));
         RegulationScore = regulationScore ?? score;
@@ -658,6 +766,12 @@ public sealed class MatchReport
         Cards = Array.AsReadOnly(eventSnapshot.Where(matchEvent =>
             matchEvent.Type is MatchEventType.YellowCard or MatchEventType.RedCard).ToArray());
         Injuries = Array.AsReadOnly(eventSnapshot.Where(matchEvent => matchEvent.Type == MatchEventType.Injury).ToArray());
+        var factorSnapshot = explanatoryFactors is null
+            ? MatchExplanatoryFactorGenerator.Generate(score, home, away, eventSnapshot).ToArray()
+            : explanatoryFactors.ToArray();
+        if (factorSnapshot.Count() != 3 || factorSnapshot.Any(factor => factor is null))
+            throw new ArgumentException("A match must contain exactly three non-null explanatory factors.", nameof(explanatoryFactors));
+        ExplanatoryFactors = Array.AsReadOnly(factorSnapshot);
     }
 
     public MatchScore Score { get; }
@@ -667,6 +781,9 @@ public sealed class MatchReport
     public IReadOnlyList<MatchEvent> Events { get; }
     public IReadOnlyList<MatchEvent> Cards { get; }
     public IReadOnlyList<MatchEvent> Injuries { get; }
+    public IReadOnlyList<MatchExplanatoryFactor> ExplanatoryFactors { get; }
+    /// <summary>Short name used by reports and persistence-facing callers.</summary>
+    public IReadOnlyList<MatchExplanatoryFactor> Factors => ExplanatoryFactors;
     public MatchTeamReport Home { get; }
     public MatchTeamReport Away { get; }
     /// <summary>Actual played minutes, including added time and extra time, excluding a penalty shootout.</summary>
