@@ -229,6 +229,28 @@ WHERE p.player_id=$player AND p.club_id=$club;";
     }
 
     [Fact]
+    public void PendingDisciplineBanIsConsumedInsideTheMatchdayTransaction()
+    {
+        WithSave(save =>
+        {
+            SeedMatchday(save.Connection);
+            using (var insert = save.Connection.CreateCommand())
+            {
+                insert.CommandText = @"INSERT INTO player_discipline
+(player_id,accumulation_group,yellow_count,service_competition_id,pending_matches,cause,origin_fixture_id,rule_version,discipline_id,source_competition_id,rules_package_id)
+VALUES('ah0','league',0,'league',1,'directRed','fixture-a','1.0.0','ah0:league:league','league','slice-league');";
+                insert.ExecuteNonQuery();
+            }
+
+            RunMatchday(save.Connection);
+
+            using var verify = save.Connection.CreateCommand();
+            verify.CommandText = "SELECT pending_matches FROM player_discipline WHERE player_id='ah0';";
+            Assert.Equal(0L, Convert.ToInt64(verify.ExecuteScalar()));
+        });
+    }
+
+    [Fact]
     public void RollsBackWholeMatchdayWhenSecondMatchWriteFails()
     {
         WithSave(save =>
