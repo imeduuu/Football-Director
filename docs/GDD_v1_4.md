@@ -1469,6 +1469,15 @@ presupuesto simplificado; el mercado completo y la economía
 multitemporada se incorporan después de validar el ciclo deportivo. -
 Guardado, carga, autoguardado y una temporada completa.
 
+Alcance del mercado de Fase 1: fichaje de agentes libres sin coste y
+ofertas directas por jugadores contratados, con importe de traspaso
+explícito y pago al contado. Los clubes comprueban ese importe contra su
+presupuesto de traspasos y el salario semanal propuesto contra su límite
+de salarios. El contrato solo requiere salario semanal y duración de
+1--5 años. No se calculan valoraciones, salarios esperados ni aceptación
+por fórmulas; quedan fuera primas, bonos, cláusulas, plazos, cesiones y
+negociación hasta una fase posterior.
+
 Fase 2 --- Profundidad deportiva - Cantera, regens, entrenamiento
 individual, curvas de desarrollo.
 

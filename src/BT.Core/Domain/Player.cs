@@ -38,6 +38,10 @@ public sealed class Player
     public IReadOnlyList<Position> Positions { get; }
     public Contract? Contract { get; }
 
+    internal Player WithContract(Contract contract) =>
+        new(Id, VisibleAttributes, HiddenAttributes, Age, Nationality, Positions,
+            contract ?? throw new ArgumentNullException(nameof(contract)));
+
     private static IReadOnlyDictionary<T, int> ValidateAttributes<T>(IReadOnlyDictionary<T, int> attributes, int expectedCount, string parameterName) where T : struct, Enum
     {
         if (attributes is null) throw new ArgumentNullException(parameterName);

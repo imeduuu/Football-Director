@@ -39,6 +39,10 @@ public sealed class Club
     public IReadOnlyList<Staff> Staff { get; }
     public ClubStatus Status { get; }
 
+    internal Club WithBudgets(long transferBudget) =>
+        new(Id, Name, Nationality, Profile, Reputation, PrimaryColor, SecondaryColor,
+            StadiumCapacity, transferBudget, WeeklyWageBudget, Staff);
+
     internal static string ValidateColor(string value, string parameterName)
     {
         if (value is null || value.Length != 7 || value[0] != '#' ||
