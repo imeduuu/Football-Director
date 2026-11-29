@@ -1,0 +1,35 @@
+{
+  "id": "tactical-pair-a-d1",
+  "division": 1,
+  "venue": "neutral",
+  "ovrDifference": 0,
+  "tacticalPair": "attack-direct-high-wide-vs-defense-low-block",
+  "home": {
+    "teamId": "d1-attacking",
+    "formationId": "4-3-3",
+    "attributeLevel": 60,
+    "fitness": 100,
+    "morale": 60,
+    "tactics": {
+      "mentality": "Attacking",
+      "passing": "Direct",
+      "pressing": "High",
+      "defensiveLine": "High",
+      "width": "Wide"
+    }
+  },
+  "away": {
+    "teamId": "d1-defensive",
+    "formationId": "5-3-2",
+    "attributeLevel": 60,
+    "fitness": 100,
+    "morale": 60,
+    "tactics": {
+      "mentality": "VeryDefensive",
+      "passing": "Short",
+      "pressing": "LowBlock",
+      "defensiveLine": "Deep",
+      "width": "Narrow"
+    }
+  }
+}

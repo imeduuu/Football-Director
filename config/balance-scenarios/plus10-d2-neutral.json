@@ -1,0 +1,34 @@
+{
+  "id": "plus10-d2-neutral",
+  "division": 2,
+  "venue": "neutral",
+  "ovrDifference": 10,
+  "home": {
+    "teamId": "d2-favorite",
+    "formationId": "4-4-2",
+    "attributeLevel": 60,
+    "fitness": 100,
+    "morale": 60,
+    "tactics": {
+      "mentality": "Balanced",
+      "passing": "Mixed",
+      "pressing": "Medium",
+      "defensiveLine": "Normal",
+      "width": "Normal"
+    }
+  },
+  "away": {
+    "teamId": "d2-underdog",
+    "formationId": "4-4-2",
+    "attributeLevel": 50,
+    "fitness": 100,
+    "morale": 60,
+    "tactics": {
+      "mentality": "Balanced",
+      "passing": "Mixed",
+      "pressing": "Medium",
+      "defensiveLine": "Normal",
+      "width": "Normal"
+    }
+  }
+}

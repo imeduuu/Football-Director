@@ -101,7 +101,7 @@ internal static class BalanceSimulation
                 if (!usedSeeds.Add(matchSeed))
                     throw new InvalidDataException($"Derived seed collision at match index {matchIndex}.");
                 var seedValue = FormatSeed(matchSeed);
-                var input = new MatchInput(home, away, matchSeed, engineVersion);
+                var input = new MatchInput(home, away, matchSeed, engineVersion, scenario.IsNeutralVenue);
                 var report = simulator.SimulateFull(input);
                 var injuries = report.Injuries.Count;
                 var matchRecord = MatchRecord(matchIndex, scenario, report, seedValue,
@@ -201,7 +201,22 @@ internal static class BalanceSimulation
         if (id.Length == 0 || id.Any(char.IsControl) ||
             id.Any(character => !(character is >= 'a' and <= 'z' or >= '0' and <= '9' or '-' or '_')))
             throw new InvalidDataException("Scenario id must contain only lowercase ASCII letters, digits, hyphens, or underscores.");
-        return new Scenario(id, ReadTeam(Required(root, "home"), "home"), ReadTeam(Required(root, "away"), "away"));
+        var division = OptionalInt(root, "division", 1, 2);
+        var ovrDifference = OptionalInt(root, "ovrDifference", 0, 99);
+        var venue = OptionalString(root, "venue");
+        var isNeutralVenue = OptionalBool(root, "isNeutralVenue");
+        if (venue is not null)
+        {
+            if (venue is not ("neutral" or "home"))
+                throw new InvalidDataException("Property 'venue' must be 'neutral' or 'home'.");
+            if (isNeutralVenue is not null && isNeutralVenue.Value != string.Equals(venue, "neutral", StringComparison.Ordinal))
+                throw new InvalidDataException("Properties 'venue' and 'isNeutralVenue' are inconsistent.");
+            isNeutralVenue = string.Equals(venue, "neutral", StringComparison.Ordinal);
+        }
+        isNeutralVenue ??= false;
+        var tacticalPair = OptionalString(root, "tacticalPair");
+        return new Scenario(id, division, ovrDifference, tacticalPair, isNeutralVenue.Value,
+            ReadTeam(Required(root, "home"), "home"), ReadTeam(Required(root, "away"), "away"));
     }
 
     private static TeamDefinition ReadTeam(JsonElement element, string label)
@@ -367,6 +382,28 @@ internal static class BalanceSimulation
         return result;
     }
 
+    private static int OptionalInt(JsonElement element, string name, int minimum, int maximum)
+    {
+        if (!element.TryGetProperty(name, out var value)) return 0;
+        if (value.ValueKind != JsonValueKind.Number || !value.TryGetInt32(out var result) ||
+            result < minimum || result > maximum)
+            throw new InvalidDataException($"Property '{name}' must be an integer in [{minimum},{maximum}].");
+        return result;
+    }
+
+    private static bool? OptionalBool(JsonElement element, string name)
+    {
+        if (!element.TryGetProperty(name, out var value)) return null;
+        if (value.ValueKind is not (JsonValueKind.True or JsonValueKind.False))
+            throw new InvalidDataException($"Property '{name}' must be a boolean.");
+        return value.GetBoolean();
+    }
+
+    private static string? OptionalString(JsonElement element, string name) =>
+        element.TryGetProperty(name, out var value)
+            ? value.ValueKind == JsonValueKind.String ? value.GetString() : throw new InvalidDataException($"Property '{name}' must be a string.")
+            : null;
+
     private static T ReadEnum<T>(JsonElement element, string name) where T : struct, Enum
     {
         var value = RequiredString(element, name);
@@ -431,7 +468,8 @@ internal static class BalanceSimulation
         return 2;
     }
 
-    private sealed record Scenario(string Id, TeamDefinition Home, TeamDefinition Away);
+    private sealed record Scenario(string Id, int Division, int OvrDifference, string? TacticalPair,
+        bool IsNeutralVenue, TeamDefinition Home, TeamDefinition Away);
     private sealed record TeamDefinition(string TeamId, string FormationId, int AttributeLevel,
         int Fitness, int Morale, MatchTactics Tactics);
 }

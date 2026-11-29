@@ -1,0 +1,35 @@
+{
+  "id": "tactical-pair-b-d1",
+  "division": 1,
+  "venue": "neutral",
+  "ovrDifference": 0,
+  "tacticalPair": "balanced-short-medium-wide-vs-balanced-direct-high-narrow",
+  "home": {
+    "teamId": "d1-balanced-wide",
+    "formationId": "4-2-3-1",
+    "attributeLevel": 60,
+    "fitness": 100,
+    "morale": 60,
+    "tactics": {
+      "mentality": "Balanced",
+      "passing": "Short",
+      "pressing": "Medium",
+      "defensiveLine": "Normal",
+      "width": "Wide"
+    }
+  },
+  "away": {
+    "teamId": "d1-direct-narrow",
+    "formationId": "4-4-2",
+    "attributeLevel": 60,
+    "fitness": 100,
+    "morale": 60,
+    "tactics": {
+      "mentality": "Balanced",
+      "passing": "Direct",
+      "pressing": "High",
+      "defensiveLine": "High",
+      "width": "Narrow"
+    }
+  }
+}

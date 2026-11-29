@@ -1,0 +1,34 @@
+{
+  "id": "neutral-identical-d1",
+  "division": 1,
+  "venue": "neutral",
+  "ovrDifference": 0,
+  "home": {
+    "teamId": "d1-home",
+    "formationId": "4-4-2",
+    "attributeLevel": 60,
+    "fitness": 100,
+    "morale": 60,
+    "tactics": {
+      "mentality": "Balanced",
+      "passing": "Mixed",
+      "pressing": "Medium",
+      "defensiveLine": "Normal",
+      "width": "Normal"
+    }
+  },
+  "away": {
+    "teamId": "d1-away",
+    "formationId": "4-4-2",
+    "attributeLevel": 60,
+    "fitness": 100,
+    "morale": 60,
+    "tactics": {
+      "mentality": "Balanced",
+      "passing": "Mixed",
+      "pressing": "Medium",
+      "defensiveLine": "Normal",
+      "width": "Normal"
+    }
+  }
+}
