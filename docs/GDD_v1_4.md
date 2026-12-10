@@ -174,8 +174,11 @@ ascensos/descensos y reputación Regla de calendario: la liga se juega en
 fin de semana y la copa en miércoles; el generador de calendario debe
 garantizar al menos 3 días entre dos partidos de un mismo club y
 registrar cualquier excepción. El Vertical Slice (10 clubes, 18
-jornadas) usa una jornada por semana en las semanas 7--24 y 29--46, sin
-copa. El calendario detallado de la copa está en la sección 23.2.
+jornadas) juega dentro de las ventanas 7--24 y 29--46, sin copa, en
+semanas alternas: jornadas 1--9 en las semanas 7, 9, ..., 23 y jornadas
+10--18 en las semanas 29, 31, ..., 45. Una jornada por semana en ambas
+ventanas ocuparía 36 semanas para solo 18 jornadas. El calendario
+detallado de la copa está en la sección 23.2.
 
 ### 3.4 Confianza directiva y despido
 

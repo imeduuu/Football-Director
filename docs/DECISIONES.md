@@ -92,6 +92,14 @@ Aprobada por el responsable del proyecto el 10-12-2026. No es un cambio de regla
 | **Localía de Berger clásica:** el club fijo es local en las jornadas impares (1, 3, …) y alterna; en las demás parejas, el club de la fila superior es local si el índice de la pareja es impar. Cada club alterna con un único doble por vuelta (N−2 dobles por vuelta, el mínimo teórico). Se mantienen emparejamientos por jornada, número de jornadas y segunda vuelta espejo. | Responsable del proyecto | Aprobada 10-12-2026 | Calendario E04-02 | `LeagueFixtureGeneratorTests` (N = 4, 6, 10, 20): \|local − visitante\| ≤ 1 por vuelta y 0 por temporada, rachas ≤ 2 dentro de cada vuelta y N−2 dobles por vuelta. |
 | **Racha de 3 en el paso de vuelta aceptada:** con la segunda vuelta espejo pura, N−2 clubes repiten campo entre las jornadas N−1 y N, y dos clubes (los que ocupan las posiciones 2 y 3 en el orden de `clubIds`, contando desde 1) encadenan 3 jornadas seguidas en el mismo campo. Se acepta porque ese paso coincide con el parón invernal (semanas 26–27, §3.3). No se aplica el espejo desplazado (jornada N = espejo de la 2, …, jornada 2N−2 = espejo de la 1), que dejaría todas las rachas en ≤ 2 pero rompería el espejo literal. | Responsable del proyecto | Aprobada 10-12-2026 | Calendario E04-02 | Medido para N = 4, 6, 10 y 20; fijado en `LegBoundaryHasNMinusTwoDoublesAndTwoThreeRoundStreaks`. |
 
+### Calendario anual del Vertical Slice (E04-03)
+
+Aprobada por el responsable del proyecto el 10-12-2026. El texto de §3.3 del GDD v1.4 se aclaró en consecuencia. No cambia código: `SeasonCalendar.SliceLeagueWeek` ya aplicaba esta interpretación.
+
+| Decisión | Responsable | Fecha | Etapa que la cierra | Evidencia / alcance |
+|---|---|---|---|---|
+| **Slice en semanas alternas:** las 18 jornadas del Vertical Slice (10 clubes) se juegan en semanas alternas: jornadas 1–9 en las semanas 7, 9, …, 23 y jornadas 10–18 en las semanas 29, 31, …, 45, sin copa. | Responsable del proyecto | Aprobada 10-12-2026 | Calendario anual E04-03 | §3.3 decía «una jornada por semana en las semanas 7–24 y 29–46», lo que daría 36 semanas para 18 jornadas. `SeasonCalendarTests.SliceLeaguePlacesEighteenRoundsInWeeksSevenToTwentyFourAndTwentyNineToFortySix` y `TenClubSliceLeagueWithoutCupHasNoExceptions`. |
+
 ## Decisiones provisionales
 
 | Decisión / hipótesis | Responsable | Fecha límite | Etapa que la cierra | Criterio de cierre |
