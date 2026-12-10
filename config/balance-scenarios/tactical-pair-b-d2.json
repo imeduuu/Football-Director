@@ -9,7 +9,7 @@
     "formationId": "4-2-3-1",
     "attributeLevel": 50,
     "fitness": 100,
-    "morale": 60,
+    "morale": 70,
     "tactics": {
       "mentality": "Balanced",
       "passing": "Short",
@@ -23,7 +23,7 @@
     "formationId": "4-4-2",
     "attributeLevel": 50,
     "fitness": 100,
-    "morale": 60,
+    "morale": 70,
     "tactics": {
       "mentality": "Balanced",
       "passing": "Direct",

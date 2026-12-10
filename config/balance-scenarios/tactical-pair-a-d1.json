@@ -9,7 +9,7 @@
     "formationId": "4-3-3",
     "attributeLevel": 60,
     "fitness": 100,
-    "morale": 60,
+    "morale": 70,
     "tactics": {
       "mentality": "Attacking",
       "passing": "Direct",
@@ -23,7 +23,7 @@
     "formationId": "5-3-2",
     "attributeLevel": 60,
     "fitness": 100,
-    "morale": 60,
+    "morale": 70,
     "tactics": {
       "mentality": "VeryDefensive",
       "passing": "Short",
