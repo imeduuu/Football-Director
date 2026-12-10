@@ -70,7 +70,7 @@ public sealed class MatchdaySimulator : BT.Core.Competition.IMatchdaySimulator
         var shots = new int[2]; var onTarget = new int[2]; var xg = new double[2];
         var events = new List<MatchEvent>();
         var scorers = new List<MatchScorer>();
-        var state = new MatchState(input.HomeTeam.TeamId, input.AwayTeam.TeamId, _parameters.MatchSimulation);
+        var state = new MatchState(input.HomeTeam.TeamId, input.AwayTeam.TeamId, _parameters.MatchSimulation, input.IsKnockout);
         var appearances = new MatchAppearanceTracker(input);
         ContingencyContext? v12 = null;
         if (input.EngineVersion >= EngineVersion.V10_12)
@@ -113,7 +113,12 @@ public sealed class MatchdaySimulator : BT.Core.Competition.IMatchdaySimulator
             for (var interval = 0; interval < 6; interval++)
             {
                 if (state.Phase == MatchPhase.ExtraTimeHalfTime) state.StartExtraTimeSecondHalf();
+                // Nominal 91-120 clock (GDD 10.3): never earlier than the last recorded event (regulation may end after 90'
+                // with added time), and compressed into minute 120 at most.
                 var eventMinute = state.CurrentMinute + 5;
+                var recorded = state.Events;
+                if (recorded.Count > 0 && recorded[recorded.Count - 1].Minute > eventMinute) eventMinute = recorded[recorded.Count - 1].Minute;
+                if (eventMinute > 120) eventMinute = 120;
                 var homeActive = v12 is null ? CurrentTeam(input.HomeTeam, events) : v12.Home.ToTeamInput();
                 var awayActive = v12 is null ? CurrentTeam(input.AwayTeam, events) : v12.Away.ToTeamInput();
                 appearances.Advance(homeActive, awayActive, events, 5, v12 is null ? null : id => v12.Home.IsDeparted(id) || v12.Away.IsDeparted(id));

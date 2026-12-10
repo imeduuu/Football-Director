@@ -224,8 +224,8 @@ public sealed class MatchdaySimulatorTests
     [InlineData(EngineVersion.V10_12, "8ed1e4ef876e8bedc65e44e4a00650900be6e416123b686a48d09935438af4b2")]
     public void WidthAndPressingInputsProducePinnedEventStream(EngineVersion version, string expectedSha256)
     {
-        // Pins width factors and LowBlock/High/Gegenpressing inputs (GDD 14.7). Knockout extra time is not pinned:
-        // a tied knockout currently throws in MatchState.StartExtraTime (pre-existing, out of scope).
+        // Pins width factors and LowBlock/High/Gegenpressing inputs (GDD 14.7). Knockout extra time is not pinned
+        // here (all inputs are league matches); it is covered by KnockoutExtraTimeTests (E05-11).
         var simulator = CreateSimulator();
         var keys = new System.Text.StringBuilder();
         for (ulong seed = 1; seed <= 24; seed++)

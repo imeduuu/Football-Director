@@ -882,6 +882,13 @@ cada penalti usa FIN/SER del lanzador frente a POR/AGI, acotada con la
 misma función de la sección 10.6. Los goles de la tanda no cuentan en
 estadísticas individuales de goles.
 
+Reloj de la prórroga: es nominal, de 91 a 120. El minuto de cada evento de
+prórroga es el mayor entre el minuto nominal y el del último evento
+registrado, con tope 120; si el tiempo reglamentario terminó con añadido
+tarde, los últimos intervalos se comprimen en el minuto 120 (convención de
+presentación; no cambia los minutos jugados, que sí cuentan los seis
+intervalos completos).
+
 La máquina de estado separa primera parte, añadido, descanso, segunda
 parte, añadido y final. Cada parte reglamentaria contiene nueve intervalos.
 El añadido es el techo de la suma ponderada de goles, lesiones,

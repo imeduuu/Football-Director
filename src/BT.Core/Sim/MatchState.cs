@@ -94,7 +94,7 @@ public sealed class MatchState
         if (Phase is MatchPhase.ExtraTimeFirstHalf or MatchPhase.ExtraTimeSecondHalf)
         {
             var min = Phase == MatchPhase.ExtraTimeFirstHalf ? 90 : 105;
-            var max = Phase == MatchPhase.ExtraTimeFirstHalf ? 105 : 120;
+            var max = 120;
             if (matchEvent.Minute < min || matchEvent.Minute > max)
                 throw new ArgumentOutOfRangeException(nameof(matchEvent), "The event minute is outside extra time.");
             _events.Add(matchEvent);
@@ -229,7 +229,7 @@ public sealed class MatchState
     {
         if (Phase is not (MatchPhase.ExtraTimeFirstHalf or MatchPhase.ExtraTimeSecondHalf))
             throw new InvalidOperationException("Extra-time intervals can only advance during extra time.");
-        if (_extraTimeIntervals == 3 || _extraTimeIntervals == 6)
+        if (_extraTimeIntervals == 6)
             throw new InvalidOperationException("The extra-time period is complete.");
         _extraTimeIntervals++;
         IntervalsCompleted++;
