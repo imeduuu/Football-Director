@@ -5,9 +5,28 @@ using BT.Core.Domain;
 
 namespace BT.Core.Sim;
 
-/// <summary>Deterministic section 21 tactical choices for one manager profile.</summary>
+/// <summary>
+/// Deterministic section 21 tactical choices for one manager profile. The score is evaluated only at the two
+/// configured minutes (60 and 75 by default), not continuously. Reasons are localization keys with variables.
+/// </summary>
 public sealed class TacticalDecisionPlanner
 {
+    /// <summary>Selected formation has the strictly highest suitability. Variables: formation, suitability.</summary>
+    public const string FormationBestSuitabilityKey = "tactics.ai.formation.best_suitability";
+    /// <summary>Suitability tie broken by manager preference. Variables: formation, suitability.</summary>
+    public const string FormationTieManagerPreferenceKey = "tactics.ai.formation.tie_manager_preference";
+    /// <summary>Suitability tie broken by ordinal formation id. Variables: formation, suitability.</summary>
+    public const string FormationTieFormationCodeKey = "tactics.ai.formation.tie_formation_code";
+    /// <summary>Losing reaction. Variables: minute, aggression.</summary>
+    public const string ReactionLosingKey = "tactics.ai.reaction.losing";
+    /// <summary>Winning reaction. Variables: minute, aggression.</summary>
+    public const string ReactionWinningKey = "tactics.ai.reaction.winning";
+
+    private readonly TacticalAiParams _parameters;
+
+    public TacticalDecisionPlanner(TacticalAiParams parameters) =>
+        _parameters = parameters ?? throw new ArgumentNullException(nameof(parameters));
+
     public FormationDecision ChooseFormation(IReadOnlyList<FormationDefinition> unlockedFormations,
         IReadOnlyDictionary<string, double> squadSuitability, IReadOnlyList<string> managerPreferences)
     {
@@ -19,15 +38,31 @@ public sealed class TacticalDecisionPlanner
         if (unlockedFormations.Select(f => f.Id).Distinct(StringComparer.Ordinal).Count() != unlockedFormations.Count)
             throw new ArgumentException("Unlocked formation ids must be unique.", nameof(unlockedFormations));
 
-        var preferenceRank = managerPreferences.Select((id, index) => (id, index))
-            .ToDictionary(x => x.id, x => x.index, StringComparer.Ordinal);
+        var preferenceRank = new Dictionary<string, int>(StringComparer.Ordinal);
+        for (var index = 0; index < managerPreferences.Count; index++)
+        {
+            var id = managerPreferences[index];
+            if (id is null) throw new ArgumentException("Manager preferences cannot contain null ids.", nameof(managerPreferences));
+            if (preferenceRank.ContainsKey(id))
+                throw new ArgumentException($"Manager preference '{id}' is repeated.", nameof(managerPreferences));
+            preferenceRank.Add(id, index);
+        }
+
+        double Suitability(FormationDefinition f) =>
+            squadSuitability.TryGetValue(f.Id, out var score) ? score : _parameters.DefaultFormationSuitability;
+        int Rank(FormationDefinition f) => preferenceRank.TryGetValue(f.Id, out var rank) ? rank : int.MaxValue;
+
         var selected = unlockedFormations
-            .OrderByDescending(f => squadSuitability.TryGetValue(f.Id, out var score) ? score : 0)
-            .ThenBy(f => preferenceRank.TryGetValue(f.Id, out var rank) ? rank : int.MaxValue)
+            .OrderByDescending(Suitability)
+            .ThenBy(Rank)
             .ThenBy(f => f.Id, StringComparer.Ordinal).First();
-        var suitability = squadSuitability.TryGetValue(selected.Id, out var value) ? value : 0;
-        var reason = $"Formación {selected.Id}: mayor adecuación de plantilla ({suitability:0.##}) entre las desbloqueadas; desempate estable por preferencia del entrenador y código.";
-        return new FormationDecision(selected.Id, reason);
+        var suitability = Suitability(selected);
+        var tiedRivals = unlockedFormations.Where(f => !ReferenceEquals(f, selected) && Suitability(f) == suitability).ToArray();
+        var key = tiedRivals.Length == 0 ? FormationBestSuitabilityKey
+            : tiedRivals.All(f => Rank(selected) < Rank(f)) ? FormationTieManagerPreferenceKey
+            : FormationTieFormationCodeKey;
+        return new FormationDecision(selected.Id, new MatchExplanatoryFactor(key,
+            new Dictionary<string, object?> { ["formation"] = selected.Id, ["suitability"] = suitability }));
     }
 
     public IReadOnlyList<TacticalChange> PlanReactions(MatchTactics initial, int managerAggression,
@@ -37,61 +72,72 @@ public sealed class TacticalDecisionPlanner
         if (managerAggression is < 0 or > 100) throw new ArgumentOutOfRangeException(nameof(managerAggression));
         if (scoreAt60 is null) throw new ArgumentNullException(nameof(scoreAt60));
         if (scoreAt75 is null) throw new ArgumentNullException(nameof(scoreAt75));
+        var p = _parameters;
         var changes = new List<TacticalChange>(2);
         var tactics = initial;
-        foreach (var checkpoint in new[] { (Minute: 60, Score: scoreAt60), (Minute: 75, Score: scoreAt75) })
+        foreach (var checkpoint in new[]
+                 {
+                     (Minute: p.FirstReactionMinute, Score: scoreAt60, MentalityStep: p.LosingMentalityStepFirst),
+                     (Minute: p.SecondReactionMinute, Score: scoreAt75, MentalityStep: p.LosingMentalityStepSecond)
+                 })
         {
             var goalsFor = isHomeTeam ? checkpoint.Score.HomeGoals : checkpoint.Score.AwayGoals;
             var goalsAgainst = isHomeTeam ? checkpoint.Score.AwayGoals : checkpoint.Score.HomeGoals;
             var minute = checkpoint.Minute;
             if (goalsFor < goalsAgainst)
             {
-                if (managerAggression >= 35)
+                if (managerAggression >= p.RaiseWhenLosingMinimumAggression)
                 {
-                    var mentality = Raise(tactics.Mentality, minute == 75 ? 2 : 1);
-                    var pressing = Raise(tactics.Pressing, managerAggression >= 70 ? 2 : 1);
+                    var mentality = Raise(tactics.Mentality, checkpoint.MentalityStep);
+                    var pressing = Raise(tactics.Pressing, managerAggression >= p.DoublePressingMinimumAggression
+                        ? p.LosingPressingStepAggressive : p.LosingPressingStep);
                     var next = new MatchTactics(tactics.FormationId, mentality, tactics.Passing, pressing,
                         tactics.DefensiveLine == DefensiveLine.Deep ? DefensiveLine.Normal : DefensiveLine.High, tactics.Width);
-                    changes.Add(new TacticalChange(minute, next,
-                        $"Minuto {minute}: va perdiendo; el perfil agresividad {managerAggression}/100 aumenta mentalidad y presión."));
+                    changes.Add(new TacticalChange(minute, next, Reason(ReactionLosingKey, minute, managerAggression)));
                     tactics = next;
                 }
             }
-            else if (goalsFor > goalsAgainst && managerAggression <= 65)
+            else if (goalsFor > goalsAgainst && managerAggression <= p.LowerWhenWinningMaximumAggression)
             {
-                var mentality = Lower(tactics.Mentality);
-                var pressing = Lower(tactics.Pressing);
+                var mentality = Lower(tactics.Mentality, p.WinningMentalityStep);
+                var pressing = Lower(tactics.Pressing, p.WinningPressingStep);
                 var line = tactics.DefensiveLine == DefensiveLine.High ? DefensiveLine.Normal : DefensiveLine.Deep;
                 var next = new MatchTactics(tactics.FormationId, mentality, tactics.Passing, pressing, line, tactics.Width);
-                changes.Add(new TacticalChange(minute, next,
-                    $"Minuto {minute}: va ganando; el perfil prudente (agresividad {managerAggression}/100) reduce presión y protege espacios."));
+                changes.Add(new TacticalChange(minute, next, Reason(ReactionWinningKey, minute, managerAggression)));
                 tactics = next;
             }
         }
         return changes.AsReadOnly();
     }
 
+    private static MatchExplanatoryFactor Reason(string key, int minute, int aggression) =>
+        new(key, new Dictionary<string, object?> { ["minute"] = minute, ["aggression"] = aggression });
+
     private static TacticalMentality Raise(TacticalMentality value, int steps) =>
-        (int)value + steps > (int)TacticalMentality.Overload ? TacticalMentality.Overload : (TacticalMentality)((int)value + steps);
-    private static TacticalMentality Lower(TacticalMentality value) =>
-        value == TacticalMentality.VeryDefensive ? value : (TacticalMentality)((int)value - 1);
+        (TacticalMentality)Clamp((int)value + steps, (int)TacticalMentality.VeryDefensive, (int)TacticalMentality.Overload);
+    private static TacticalMentality Lower(TacticalMentality value, int steps) =>
+        (TacticalMentality)Clamp((int)value - steps, (int)TacticalMentality.VeryDefensive, (int)TacticalMentality.Overload);
     private static PressingStyle Raise(PressingStyle value, int steps) =>
-        (int)value + steps > (int)PressingStyle.Gegenpressing ? PressingStyle.Gegenpressing : (PressingStyle)((int)value + steps);
-    private static PressingStyle Lower(PressingStyle value) =>
-        value == PressingStyle.LowBlock ? value : (PressingStyle)((int)value - 1);
+        (PressingStyle)Clamp((int)value + steps, (int)PressingStyle.LowBlock, (int)PressingStyle.Gegenpressing);
+    private static PressingStyle Lower(PressingStyle value, int steps) =>
+        (PressingStyle)Clamp((int)value - steps, (int)PressingStyle.LowBlock, (int)PressingStyle.Gegenpressing);
+    private static int Clamp(int value, int minimum, int maximum) =>
+        value < minimum ? minimum : value > maximum ? maximum : value;
 }
 
 public sealed class FormationDecision
 {
-    internal FormationDecision(string formationId, string reason) { FormationId = formationId; Reason = reason; }
+    internal FormationDecision(string formationId, MatchExplanatoryFactor reason) { FormationId = formationId; Reason = reason; }
     public string FormationId { get; }
-    public string Reason { get; }
+    /// <summary>Localization key and variables explaining the choice; the UI resolves the text.</summary>
+    public MatchExplanatoryFactor Reason { get; }
 }
 
 public sealed class TacticalChange
 {
-    internal TacticalChange(int minute, MatchTactics tactics, string reason) { Minute = minute; Tactics = tactics; Reason = reason; }
+    internal TacticalChange(int minute, MatchTactics tactics, MatchExplanatoryFactor reason) { Minute = minute; Tactics = tactics; Reason = reason; }
     public int Minute { get; }
     public MatchTactics Tactics { get; }
-    public string Reason { get; }
+    /// <summary>Localization key and variables explaining the change; the UI resolves the text.</summary>
+    public MatchExplanatoryFactor Reason { get; }
 }

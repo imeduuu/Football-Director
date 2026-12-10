@@ -25,7 +25,7 @@ public sealed class ParamsConfig
         AttributeGenerationParams attributeGeneration, SquadGenerationParams squadGeneration,
         ExpectedPointsParams expectedPoints, PositionalFamiliarityParams positionalFamiliarity,
         EffectivePerformanceParams effectivePerformance, MatchSimulationParams matchSimulation,
-        LineupSelectionWeights lineupSelection, InjuryParams injuries)
+        LineupSelectionWeights lineupSelection, InjuryParams injuries, TacticalAiParams tacticalAi)
     {
         Version = version;
         Fitness = fitness;
@@ -40,6 +40,7 @@ public sealed class ParamsConfig
         MatchSimulation = matchSimulation;
         LineupSelection = lineupSelection;
         Injuries = injuries;
+        TacticalAi = tacticalAi;
     }
 
     public string Version { get; }
@@ -55,6 +56,7 @@ public sealed class ParamsConfig
     public MatchSimulationParams MatchSimulation { get; }
     public LineupSelectionWeights LineupSelection { get; }
     public InjuryParams Injuries { get; }
+    public TacticalAiParams TacticalAi { get; }
     public PlayerRatingParams PlayerRating => MatchSimulation.PlayerRating;
 
     public static IReadOnlyDictionary<PlayerAttribute, AttributeFamily> AttributeFamilies { get; } =
@@ -93,11 +95,12 @@ public sealed class ParamsConfig
         SquadGenerationParams squadGeneration;
         MatchSimulationParams matchSimulation;
         InjuryParams injuries;
+        TacticalAiParams tacticalAi;
         try
         {
             using var document = JsonDocument.Parse(json);
             RejectDuplicateProperties(document.RootElement, "$");
-            EnsureRequiredProperties(document.RootElement, "version", "fitness", "morale", "ageRecoveryFactors", "boardConfidence", "attributeGeneration", "squadGeneration", "expectedPoints", "positionalFamiliarity", "lineupSelection", "effectivePerformance", "matchSimulation", "worldGeneration", "injuries");
+            EnsureRequiredProperties(document.RootElement, "version", "fitness", "morale", "ageRecoveryFactors", "boardConfidence", "attributeGeneration", "squadGeneration", "expectedPoints", "positionalFamiliarity", "lineupSelection", "effectivePerformance", "matchSimulation", "worldGeneration", "injuries", "tacticalAi");
             var root = document.RootElement;
             EnsureRequiredProperties(root.GetProperty("fitness"), "minimum", "maximum", "preseasonTarget");
             EnsureRequiredProperties(root.GetProperty("morale"), "minimum", "maximum");
@@ -119,6 +122,7 @@ public sealed class ParamsConfig
                 "expectedGoals", "shotResolution", "widthFactors", "tacticalTension");
             matchSimulation = ParseMatchSimulation(root.GetProperty("matchSimulation"));
             injuries = ParseInjuries(root.GetProperty("injuries"));
+            tacticalAi = ParseTacticalAi(root.GetProperty("tacticalAi"));
             var generation = root.GetProperty("attributeGeneration");
             var squad = root.GetProperty("squadGeneration");
             EnsureRequiredProperties(squad, "minimumBandCoverage", "maxAttempts", "reputationMeanShift", "divisionMeanShift", "referenceReputation", "referenceDivisionLevel", "referenceOvr", "profiles");
@@ -183,7 +187,7 @@ public sealed class ParamsConfig
                 dto.EffectivePerformance.MoraleRangeFactor,
                 new EmergencyGoalkeeperWeights(dto.LineupSelection.EmergencyGoalkeeper!.GoalkeepingWeight,
                     dto.LineupSelection.EmergencyGoalkeeper.PositioningWeight, dto.LineupSelection.EmergencyGoalkeeper.RatingFactor)),
-            injuries);
+            injuries, tacticalAi);
     }
 
     private static InjuryParams ParseInjuries(JsonElement element)
@@ -249,6 +253,47 @@ public sealed class ParamsConfig
         return new InjuryParams(maxDaily, fatigueThreshold, fatigueSlope, lesSlope, lesNeutral, lesMinimum, lesMaximum, amateur, professional, elite,
             maximumRecoveryDays, touchingMaximumDays, baseProbability, fitnessRisk, contactRisk, pressureRisk,
             staminaReduction, minimumProbability, maximumProbability, contactThreshold, daysHigh, daysLow);
+    }
+
+    private static TacticalAiParams ParseTacticalAi(JsonElement element)
+    {
+        if (element.ValueKind != JsonValueKind.Object)
+            throw new InvalidDataException("Invalid parameter configuration: tacticalAi must be an object.");
+        EnsureRequiredProperties(element, "firstReactionMinute", "secondReactionMinute", "raiseWhenLosingMinimumAggression",
+            "lowerWhenWinningMaximumAggression", "doublePressingMinimumAggression", "losingMentalityStepFirst",
+            "losingMentalityStepSecond", "losingPressingStep", "losingPressingStepAggressive", "winningMentalityStep",
+            "winningPressingStep", "defaultFormationSuitability");
+        foreach (var property in element.EnumerateObject())
+            if (property.Name is not ("firstReactionMinute" or "secondReactionMinute" or "raiseWhenLosingMinimumAggression" or
+                "lowerWhenWinningMaximumAggression" or "doublePressingMinimumAggression" or "losingMentalityStepFirst" or
+                "losingMentalityStepSecond" or "losingPressingStep" or "losingPressingStepAggressive" or "winningMentalityStep" or
+                "winningPressingStep" or "defaultFormationSuitability"))
+                throw new InvalidDataException($"Invalid parameter configuration: unknown property 'tacticalAi.{property.Name}'.");
+        int I(string name) => ReadInt32(element.GetProperty(name), "tacticalAi." + name);
+        var firstMinute = I("firstReactionMinute");
+        var secondMinute = I("secondReactionMinute");
+        var raiseMinimum = I("raiseWhenLosingMinimumAggression");
+        var lowerMaximum = I("lowerWhenWinningMaximumAggression");
+        var doublePressingMinimum = I("doublePressingMinimumAggression");
+        var losingMentalityFirst = I("losingMentalityStepFirst");
+        var losingMentalitySecond = I("losingMentalityStepSecond");
+        var losingPressing = I("losingPressingStep");
+        var losingPressingAggressive = I("losingPressingStepAggressive");
+        var winningMentality = I("winningMentalityStep");
+        var winningPressing = I("winningPressingStep");
+        var defaultSuitability = ReadDouble(element.GetProperty("defaultFormationSuitability"), "tacticalAi.defaultFormationSuitability");
+        if (firstMinute is < 1 or > 90 || secondMinute is < 1 or > 90 || firstMinute >= secondMinute)
+            throw new InvalidDataException("Invalid parameter configuration: tacticalAi reaction minutes must be within [1,90] and firstReactionMinute must be lower than secondReactionMinute.");
+        if (raiseMinimum is < 0 or > 100 || lowerMaximum is < 0 or > 100 || doublePressingMinimum is < 0 or > 100)
+            throw new InvalidDataException("Invalid parameter configuration: tacticalAi aggression thresholds must be within [0,100].");
+        if (losingMentalityFirst is < 1 or > 4 || losingMentalitySecond is < 1 or > 4 || winningMentality is < 1 or > 4 ||
+            losingPressing is < 1 or > 3 || losingPressingAggressive is < 1 or > 3 || winningPressing is < 1 or > 3)
+            throw new InvalidDataException("Invalid parameter configuration: tacticalAi mentality steps must be within [1,4] and pressing steps within [1,3].");
+        if (!double.IsFinite(defaultSuitability))
+            throw new InvalidDataException("Invalid parameter configuration: tacticalAi.defaultFormationSuitability must be finite.");
+        return new TacticalAiParams(firstMinute, secondMinute, raiseMinimum, lowerMaximum, doublePressingMinimum,
+            losingMentalityFirst, losingMentalitySecond, losingPressing, losingPressingAggressive, winningMentality,
+            winningPressing, defaultSuitability);
     }
 
     private static MatchSimulationParams ParseMatchSimulation(JsonElement element)
@@ -762,6 +807,7 @@ public sealed class ParamsConfig
         public EffectivePerformanceDto? EffectivePerformance { get; set; }
         public JsonElement MatchSimulation { get; set; }
         public JsonElement Injuries { get; set; }
+        public JsonElement TacticalAi { get; set; }
     }
 
     private sealed class FitnessDto { public double Minimum { get; set; } public double Maximum { get; set; } public double PreseasonTarget { get; set; } }
@@ -955,6 +1001,42 @@ public sealed class InjuryParams
     /// <summary>Inclusive longest recovery, in days, of a match injury below the contact threshold.</summary>
     public int MatchMaximumDaysLowContact { get; }
 }
+/// <summary>Score-reaction and formation-choice parameters of the tactical AI (GDD 21). Provisional, uncalibrated.</summary>
+public sealed class TacticalAiParams
+{
+    internal TacticalAiParams(int firstReactionMinute, int secondReactionMinute, int raiseWhenLosingMinimumAggression,
+        int lowerWhenWinningMaximumAggression, int doublePressingMinimumAggression, int losingMentalityStepFirst,
+        int losingMentalityStepSecond, int losingPressingStep, int losingPressingStepAggressive, int winningMentalityStep,
+        int winningPressingStep, double defaultFormationSuitability)
+    {
+        FirstReactionMinute = firstReactionMinute; SecondReactionMinute = secondReactionMinute;
+        RaiseWhenLosingMinimumAggression = raiseWhenLosingMinimumAggression;
+        LowerWhenWinningMaximumAggression = lowerWhenWinningMaximumAggression;
+        DoublePressingMinimumAggression = doublePressingMinimumAggression;
+        LosingMentalityStepFirst = losingMentalityStepFirst; LosingMentalityStepSecond = losingMentalityStepSecond;
+        LosingPressingStep = losingPressingStep; LosingPressingStepAggressive = losingPressingStepAggressive;
+        WinningMentalityStep = winningMentalityStep; WinningPressingStep = winningPressingStep;
+        DefaultFormationSuitability = defaultFormationSuitability;
+    }
+    /// <summary>Minute of the first score check; the planner evaluates the score only here and at <see cref="SecondReactionMinute"/>.</summary>
+    public int FirstReactionMinute { get; }
+    public int SecondReactionMinute { get; }
+    /// <summary>A losing manager with aggression at or above this value raises mentality and pressing.</summary>
+    public int RaiseWhenLosingMinimumAggression { get; }
+    /// <summary>A winning manager with aggression at or below this value lowers mentality and pressing.</summary>
+    public int LowerWhenWinningMaximumAggression { get; }
+    /// <summary>A losing manager with aggression at or above this value uses <see cref="LosingPressingStepAggressive"/>.</summary>
+    public int DoublePressingMinimumAggression { get; }
+    public int LosingMentalityStepFirst { get; }
+    public int LosingMentalityStepSecond { get; }
+    public int LosingPressingStep { get; }
+    public int LosingPressingStepAggressive { get; }
+    public int WinningMentalityStep { get; }
+    public int WinningPressingStep { get; }
+    /// <summary>Suitability assumed for an unlocked formation missing from the suitability table.</summary>
+    public double DefaultFormationSuitability { get; }
+}
+
 public sealed class FitnessParams
 {
     internal FitnessParams(double minimum, double maximum, double preseasonTarget) { Minimum = minimum; Maximum = maximum; PreseasonTarget = preseasonTarget; }

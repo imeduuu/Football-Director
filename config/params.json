@@ -177,6 +177,20 @@
       "maximumDaysLowContact": 4
     }
   },
+  "tacticalAi": {
+    "firstReactionMinute": 60,
+    "secondReactionMinute": 75,
+    "raiseWhenLosingMinimumAggression": 35,
+    "lowerWhenWinningMaximumAggression": 65,
+    "doublePressingMinimumAggression": 70,
+    "losingMentalityStepFirst": 1,
+    "losingMentalityStepSecond": 2,
+    "losingPressingStep": 1,
+    "losingPressingStepAggressive": 2,
+    "winningMentalityStep": 1,
+    "winningPressingStep": 1,
+    "defaultFormationSuitability": 0
+  },
   "attributeGeneration": {
     "minimum": 1,
     "maximum": 99,

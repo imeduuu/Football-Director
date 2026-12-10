@@ -620,6 +620,46 @@ public sealed class ParamsConfigTests
     }
 
     [Theory]
+    [InlineData("firstReactionMinute", "0")]
+    [InlineData("firstReactionMinute", "75")]
+    [InlineData("secondReactionMinute", "91")]
+    [InlineData("secondReactionMinute", "60")]
+    [InlineData("firstReactionMinute", "60.5")]
+    [InlineData("raiseWhenLosingMinimumAggression", "-1")]
+    [InlineData("lowerWhenWinningMaximumAggression", "101")]
+    [InlineData("doublePressingMinimumAggression", "101")]
+    [InlineData("losingMentalityStepFirst", "0")]
+    [InlineData("losingMentalityStepSecond", "5")]
+    [InlineData("losingPressingStep", "0")]
+    [InlineData("losingPressingStepAggressive", "4")]
+    [InlineData("winningMentalityStep", "0")]
+    [InlineData("winningPressingStep", "4")]
+    [InlineData("defaultFormationSuitability", "1e999")]
+    [InlineData("defaultFormationSuitability", "\"0\"")]
+    public void RejectsInvalidTacticalAiParameters(string name, string literal)
+    {
+        var node = JsonNode.Parse(File.ReadAllText(ParamsPath))!;
+        node["tacticalAi"]![name] = JsonNode.Parse(literal);
+        Assert.Throws<InvalidDataException>(() => ParamsConfig.LoadJson(node.ToJsonString()));
+    }
+
+    [Fact]
+    public void RejectsMissingTacticalAiSectionOrProperty()
+    {
+        var missingSection = JsonNode.Parse(File.ReadAllText(ParamsPath))!.AsObject();
+        missingSection.Remove("tacticalAi");
+        Assert.Throws<InvalidDataException>(() => ParamsConfig.LoadJson(missingSection.ToJsonString()));
+
+        var missingProperty = JsonNode.Parse(File.ReadAllText(ParamsPath))!;
+        missingProperty["tacticalAi"]!.AsObject().Remove("secondReactionMinute");
+        Assert.Throws<InvalidDataException>(() => ParamsConfig.LoadJson(missingProperty.ToJsonString()));
+
+        var unknownProperty = JsonNode.Parse(File.ReadAllText(ParamsPath))!;
+        unknownProperty["tacticalAi"]!["notAParameter"] = 1;
+        Assert.Throws<InvalidDataException>(() => ParamsConfig.LoadJson(unknownProperty.ToJsonString()));
+    }
+
+    [Theory]
     [InlineData("maxDailyProbability", "0")]
     [InlineData("maxDailyProbability", "-0.1")]
     [InlineData("maxDailyProbability", "1")]

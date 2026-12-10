@@ -44,6 +44,32 @@ public sealed class LocalizationTests
     }
 
     [Fact]
+    public void TacticalAiReasonKeysResolveInSpanishCatalogWithNumericVariables()
+    {
+        var localizer = JsonLocalizer.Load("es-CL", Path.Combine(FindRepositoryRoot(), "data", "i18n"), "es");
+        string Resolve(BT.Core.Sim.MatchExplanatoryFactor reason) => localizer.Get(reason.Key, reason.Variables);
+        var parameters = ParamsConfig.Load(Path.Combine(AppContext.BaseDirectory, "config", "params.json")).TacticalAi;
+        var formations = BT.Core.Domain.FormationCatalog.Load(Path.Combine(AppContext.BaseDirectory, "config", "formations.json"));
+        var planner = new BT.Core.Sim.TacticalDecisionPlanner(parameters);
+        var unlocked = new[] { formations["4-4-2"], formations["4-3-3"] };
+
+        var best = planner.ChooseFormation(unlocked, new Dictionary<string, double> { ["4-3-3"] = 72.5 }, Array.Empty<string>());
+        Assert.Equal("Formación 4-3-3: mayor adecuación de plantilla (72,5) entre las desbloqueadas.", Resolve(best.Reason));
+        var tie = new Dictionary<string, double> { ["4-4-2"] = 70, ["4-3-3"] = 70 };
+        Assert.Equal("Formación 4-4-2: empatada en adecuación de plantilla (70); desempate por preferencia del entrenador.",
+            Resolve(planner.ChooseFormation(unlocked, tie, new[] { "4-4-2" }).Reason));
+        Assert.Equal("Formación 4-3-3: empatada en adecuación de plantilla (70); desempate estable por código de formación.",
+            Resolve(planner.ChooseFormation(unlocked, tie, Array.Empty<string>()).Reason));
+
+        var initial = new BT.Core.Sim.MatchTactics("4-4-2", BT.Core.Sim.TacticalMentality.Balanced, BT.Core.Sim.PassingStyle.Mixed,
+            BT.Core.Sim.PressingStyle.Medium, BT.Core.Sim.DefensiveLine.Normal, BT.Core.Sim.TeamWidth.Normal);
+        var losing = planner.PlanReactions(initial, 50, new BT.Core.Sim.MatchScore(0, 1), new BT.Core.Sim.MatchScore(0, 1), true);
+        Assert.Equal("Minuto 60: va perdiendo; el perfil de agresividad 50/100 aumenta mentalidad y presión.", Resolve(losing[0].Reason));
+        var winning = planner.PlanReactions(initial, 50, new BT.Core.Sim.MatchScore(1, 0), new BT.Core.Sim.MatchScore(1, 0), true);
+        Assert.Equal("Minuto 75: va ganando; el perfil prudente (agresividad 50/100) reduce presión y protege espacios.", Resolve(winning[1].Reason));
+    }
+
+    [Fact]
     public void UiCodeDoesNotContainVisibleHardCodedLiterals()
     {
         var sourceRoot = Path.Combine(FindRepositoryRoot(), "src");

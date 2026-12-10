@@ -37,5 +37,18 @@
     "status": {
       "insufficient_players": "No hay suficientes jugadores disponibles para formar el once."
     }
+  },
+  "tactics": {
+    "ai": {
+      "formation": {
+        "best_suitability": "Formación {formation}: mayor adecuación de plantilla ({suitability}) entre las desbloqueadas.",
+        "tie_manager_preference": "Formación {formation}: empatada en adecuación de plantilla ({suitability}); desempate por preferencia del entrenador.",
+        "tie_formation_code": "Formación {formation}: empatada en adecuación de plantilla ({suitability}); desempate estable por código de formación."
+      },
+      "reaction": {
+        "losing": "Minuto {minute}: va perdiendo; el perfil de agresividad {aggression}/100 aumenta mentalidad y presión.",
+        "winning": "Minuto {minute}: va ganando; el perfil prudente (agresividad {aggression}/100) reduce presión y protege espacios."
+      }
+    }
   }
 }

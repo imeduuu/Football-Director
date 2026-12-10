@@ -4,7 +4,7 @@
   "title": "Boardroom & Touchline balance parameters",
   "type": "object",
   "additionalProperties": false,
-  "required": ["version", "fitness", "morale", "ageRecoveryFactors", "boardConfidence", "expectedPoints", "positionalFamiliarity", "lineupSelection", "effectivePerformance", "matchSimulation", "injuries", "attributeGeneration", "squadGeneration", "worldGeneration"],
+  "required": ["version", "fitness", "morale", "ageRecoveryFactors", "boardConfidence", "expectedPoints", "positionalFamiliarity", "lineupSelection", "effectivePerformance", "matchSimulation", "injuries", "tacticalAi", "attributeGeneration", "squadGeneration", "worldGeneration"],
   "properties": {
     "version": { "type": "string", "minLength": 1 },
     "worldGeneration": { "type": "object", "additionalProperties": false,
@@ -198,6 +198,24 @@
             "maximumDaysLowContact": { "type": "integer", "minimum": 1 }
           }
         }
+      }
+    },
+    "tacticalAi": {
+      "type": "object", "additionalProperties": false,
+      "required": ["firstReactionMinute", "secondReactionMinute", "raiseWhenLosingMinimumAggression", "lowerWhenWinningMaximumAggression", "doublePressingMinimumAggression", "losingMentalityStepFirst", "losingMentalityStepSecond", "losingPressingStep", "losingPressingStepAggressive", "winningMentalityStep", "winningPressingStep", "defaultFormationSuitability"],
+      "properties": {
+        "firstReactionMinute": { "type": "integer", "minimum": 1, "maximum": 90 },
+        "secondReactionMinute": { "type": "integer", "minimum": 1, "maximum": 90 },
+        "raiseWhenLosingMinimumAggression": { "type": "integer", "minimum": 0, "maximum": 100 },
+        "lowerWhenWinningMaximumAggression": { "type": "integer", "minimum": 0, "maximum": 100 },
+        "doublePressingMinimumAggression": { "type": "integer", "minimum": 0, "maximum": 100 },
+        "losingMentalityStepFirst": { "type": "integer", "minimum": 1, "maximum": 4 },
+        "losingMentalityStepSecond": { "type": "integer", "minimum": 1, "maximum": 4 },
+        "losingPressingStep": { "type": "integer", "minimum": 1, "maximum": 3 },
+        "losingPressingStepAggressive": { "type": "integer", "minimum": 1, "maximum": 3 },
+        "winningMentalityStep": { "type": "integer", "minimum": 1, "maximum": 4 },
+        "winningPressingStep": { "type": "integer", "minimum": 1, "maximum": 3 },
+        "defaultFormationSuitability": { "type": "number" }
       }
     },
     "matchSimulation": {

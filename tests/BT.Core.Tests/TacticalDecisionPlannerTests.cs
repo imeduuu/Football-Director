@@ -21,7 +21,10 @@ public sealed class TacticalDecisionPlannerTests
     private static readonly FormationCatalog Catalog =
         FormationCatalog.Load(Path.Combine(AppContext.BaseDirectory, "config", "formations.json"));
 
-    private static readonly TacticalDecisionPlanner Planner = new();
+    private static readonly TacticalAiParams Parameters =
+        ParamsConfig.Load(Path.Combine(AppContext.BaseDirectory, "config", "params.json")).TacticalAi;
+
+    private static readonly TacticalDecisionPlanner Planner = new(Parameters);
 
     private static MatchTactics Initial() => new("4-4-2", TacticalMentality.Balanced, PassingStyle.Mixed,
         PressingStyle.Medium, DefensiveLine.Normal, TeamWidth.Normal);
@@ -41,8 +44,8 @@ public sealed class TacticalDecisionPlannerTests
         Assert.Equal("4-4-2", change.Tactics.FormationId);
         Assert.Equal(PassingStyle.Mixed, change.Tactics.Passing);
         Assert.Equal(TeamWidth.Normal, change.Tactics.Width);
-        Assert.False(string.IsNullOrWhiteSpace(change.Reason));
-        Assert.Contains(minute.ToString(), change.Reason, StringComparison.Ordinal);
+        Assert.False(string.IsNullOrWhiteSpace(change.Reason.Key));
+        Assert.Equal(minute, change.Reason.Variables["minute"]);
     }
 
     // ---- Losing ----
@@ -200,21 +203,22 @@ public sealed class TacticalDecisionPlannerTests
     public void SameSituationProducesSameReactionsAndReasons()
     {
         foreach (var aggression in new[] { 0, Passive, 34, 35, Balanced, 65, 66, Offensive, 70, VeryAggressive, 100 })
-        foreach (var (s60, s75) in new[] { (Losing, Losing), (Drawing, Losing), (Winning, Winning), (Winning, Losing), (Drawing, Drawing) })
-        {
-            var first = Planner.PlanReactions(Initial(), aggression, s60, s75, true);
-            var second = new TacticalDecisionPlanner().PlanReactions(Initial(), aggression, s60, s75, true);
-
-            Assert.Equal(first.Count, second.Count);
-            for (var i = 0; i < first.Count; i++)
+            foreach (var (s60, s75) in new[] { (Losing, Losing), (Drawing, Losing), (Winning, Winning), (Winning, Losing), (Drawing, Drawing) })
             {
-                Assert.Equal(first[i].Minute, second[i].Minute);
-                Assert.Equal(first[i].Tactics.Mentality, second[i].Tactics.Mentality);
-                Assert.Equal(first[i].Tactics.Pressing, second[i].Tactics.Pressing);
-                Assert.Equal(first[i].Tactics.DefensiveLine, second[i].Tactics.DefensiveLine);
-                Assert.Equal(first[i].Reason, second[i].Reason);
+                var first = Planner.PlanReactions(Initial(), aggression, s60, s75, true);
+                var second = new TacticalDecisionPlanner(Parameters).PlanReactions(Initial(), aggression, s60, s75, true);
+
+                Assert.Equal(first.Count, second.Count);
+                for (var i = 0; i < first.Count; i++)
+                {
+                    Assert.Equal(first[i].Minute, second[i].Minute);
+                    Assert.Equal(first[i].Tactics.Mentality, second[i].Tactics.Mentality);
+                    Assert.Equal(first[i].Tactics.Pressing, second[i].Tactics.Pressing);
+                    Assert.Equal(first[i].Tactics.DefensiveLine, second[i].Tactics.DefensiveLine);
+                    Assert.Equal(first[i].Reason.Key, second[i].Reason.Key);
+                    Assert.Equal(first[i].Reason.Variables, second[i].Reason.Variables);
+                }
             }
-        }
     }
 
     [Fact]
@@ -223,10 +227,12 @@ public sealed class TacticalDecisionPlannerTests
         var losing = Planner.PlanReactions(Initial(), Balanced, Losing, Losing, true);
         var winning = Planner.PlanReactions(Initial(), Balanced, Winning, Winning, true);
 
-        Assert.All(losing.Concat(winning), change => Assert.Contains("50/100", change.Reason, StringComparison.Ordinal));
-        Assert.Contains("Minuto 60", losing[0].Reason, StringComparison.Ordinal);
-        Assert.Contains("Minuto 75", losing[1].Reason, StringComparison.Ordinal);
-        Assert.NotEqual(losing[0].Reason, winning[0].Reason);
+        Assert.All(losing.Concat(winning), change => Assert.Equal(50, change.Reason.Variables["aggression"]));
+        Assert.Equal(60, losing[0].Reason.Variables["minute"]);
+        Assert.Equal(75, losing[1].Reason.Variables["minute"]);
+        Assert.Equal(TacticalDecisionPlanner.ReactionLosingKey, losing[0].Reason.Key);
+        Assert.Equal(TacticalDecisionPlanner.ReactionWinningKey, winning[0].Reason.Key);
+        Assert.NotEqual(losing[0].Reason.Key, winning[0].Reason.Key);
     }
 
     // ---- Formation choice ----
@@ -267,9 +273,10 @@ public sealed class TacticalDecisionPlannerTests
         var reference = Planner.ChooseFormation(orderA, suitability, prefs);
         for (var matchday = 0; matchday < 38; matchday++)
         {
-            var decision = new TacticalDecisionPlanner().ChooseFormation(matchday % 2 == 0 ? orderA : orderB, suitability, prefs);
+            var decision = new TacticalDecisionPlanner(Parameters).ChooseFormation(matchday % 2 == 0 ? orderA : orderB, suitability, prefs);
             Assert.Equal(reference.FormationId, decision.FormationId);
-            Assert.Equal(reference.Reason, decision.Reason);
+            Assert.Equal(reference.Reason.Key, decision.Reason.Key);
+            Assert.Equal(reference.Reason.Variables, decision.Reason.Variables);
         }
         Assert.Equal("4-4-2", reference.FormationId);
     }
@@ -281,8 +288,8 @@ public sealed class TacticalDecisionPlannerTests
             new Dictionary<string, double> { ["4-3-3"] = 72.5 }, Array.Empty<string>());
 
         Assert.Equal("4-3-3", decision.FormationId);
-        Assert.Contains("4-3-3", decision.Reason, StringComparison.Ordinal);
-        Assert.Contains("72", decision.Reason, StringComparison.Ordinal);
+        Assert.Equal("4-3-3", decision.Reason.Variables["formation"]);
+        Assert.Equal(72.5, decision.Reason.Variables["suitability"]);
     }
 
     [Fact]
@@ -291,5 +298,87 @@ public sealed class TacticalDecisionPlannerTests
         var suitability = new Dictionary<string, double>();
         Assert.Throws<ArgumentException>(() => Planner.ChooseFormation(Array.Empty<FormationDefinition>(), suitability, Array.Empty<string>()));
         Assert.Throws<ArgumentException>(() => Planner.ChooseFormation(Unlocked("4-4-2", "4-4-2"), suitability, Array.Empty<string>()));
+    }
+
+    // ---- E06-06 follow-up: tie-break reasons, duplicated preferences, configurable parameters ----
+
+    [Fact]
+    public void FormationReasonMentionsTieBreakOnlyWhenThereWasATie()
+    {
+        var unlocked = Unlocked("4-4-2", "4-3-3", "4-2-3-1");
+
+        var clear = Planner.ChooseFormation(unlocked,
+            new Dictionary<string, double> { ["4-4-2"] = 70, ["4-3-3"] = 69.5, ["4-2-3-1"] = 60 }, new[] { "4-3-3" });
+        Assert.Equal("4-4-2", clear.FormationId);
+        Assert.Equal(TacticalDecisionPlanner.FormationBestSuitabilityKey, clear.Reason.Key);
+
+        var tie = new Dictionary<string, double> { ["4-4-2"] = 70, ["4-3-3"] = 70, ["4-2-3-1"] = 60 };
+        var byPreference = Planner.ChooseFormation(unlocked, tie, new[] { "4-4-2" });
+        Assert.Equal("4-4-2", byPreference.FormationId);
+        Assert.Equal(TacticalDecisionPlanner.FormationTieManagerPreferenceKey, byPreference.Reason.Key);
+
+        var byCode = Planner.ChooseFormation(unlocked, tie, Array.Empty<string>());
+        Assert.Equal("4-3-3", byCode.FormationId);
+        Assert.Equal(TacticalDecisionPlanner.FormationTieFormationCodeKey, byCode.Reason.Key);
+
+        // A preference for a formation outside the tie does not break it.
+        var preferenceOutsideTie = Planner.ChooseFormation(unlocked, tie, new[] { "4-2-3-1" });
+        Assert.Equal("4-3-3", preferenceOutsideTie.FormationId);
+        Assert.Equal(TacticalDecisionPlanner.FormationTieFormationCodeKey, preferenceOutsideTie.Reason.Key);
+    }
+
+    [Fact]
+    public void RejectsDuplicatedManagerPreferenceNamingTheRepeatedId()
+    {
+        var exception = Assert.Throws<ArgumentException>(() => Planner.ChooseFormation(Unlocked("4-4-2", "4-3-3"),
+            new Dictionary<string, double>(), new[] { "4-3-3", "4-4-2", "4-3-3" }));
+
+        Assert.Equal("managerPreferences", exception.ParamName);
+        Assert.Contains("'4-3-3'", exception.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void ProductionParametersCarryTheApprovedValues()
+    {
+        Assert.Equal(60, Parameters.FirstReactionMinute);
+        Assert.Equal(75, Parameters.SecondReactionMinute);
+        Assert.Equal(35, Parameters.RaiseWhenLosingMinimumAggression);
+        Assert.Equal(65, Parameters.LowerWhenWinningMaximumAggression);
+        Assert.Equal(70, Parameters.DoublePressingMinimumAggression);
+        Assert.Equal(1, Parameters.LosingMentalityStepFirst);
+        Assert.Equal(2, Parameters.LosingMentalityStepSecond);
+        Assert.Equal(1, Parameters.LosingPressingStep);
+        Assert.Equal(2, Parameters.LosingPressingStepAggressive);
+        Assert.Equal(1, Parameters.WinningMentalityStep);
+        Assert.Equal(1, Parameters.WinningPressingStep);
+        Assert.Equal(0, Parameters.DefaultFormationSuitability);
+    }
+
+    [Fact]
+    public void ReactionMinutesThresholdsAndDefaultSuitabilityComeFromParameters()
+    {
+        var node = System.Text.Json.Nodes.JsonNode.Parse(File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "config", "params.json")))!;
+        var tactical = node["tacticalAi"]!;
+        tactical["firstReactionMinute"] = 55;
+        tactical["secondReactionMinute"] = 80;
+        tactical["raiseWhenLosingMinimumAggression"] = 10;
+        tactical["defaultFormationSuitability"] = 80;
+        var planner = new TacticalDecisionPlanner(ParamsConfig.LoadJson(node.ToJsonString()).TacticalAi);
+
+        var changes = planner.PlanReactions(Initial(), Passive, Losing, Losing, true);
+        Assert.Equal(new[] { 55, 80 }, changes.Select(c => c.Minute));
+        Assert.Equal(55, changes[0].Reason.Variables["minute"]);
+
+        // 4-4-2 has no suitability entry and takes the configured default (80 > 70).
+        var decision = planner.ChooseFormation(Unlocked("4-4-2", "4-3-3"),
+            new Dictionary<string, double> { ["4-3-3"] = 70 }, Array.Empty<string>());
+        Assert.Equal("4-4-2", decision.FormationId);
+        Assert.Equal(80.0, decision.Reason.Variables["suitability"]);
+    }
+
+    [Fact]
+    public void RejectsMissingParameters()
+    {
+        Assert.Throws<ArgumentNullException>(() => new TacticalDecisionPlanner(null!));
     }
 }
