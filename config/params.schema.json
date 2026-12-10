@@ -4,7 +4,7 @@
   "title": "Boardroom & Touchline balance parameters",
   "type": "object",
   "additionalProperties": false,
-  "required": ["version", "fitness", "morale", "ageRecoveryFactors", "boardConfidence", "expectedPoints", "positionalFamiliarity", "lineupSelection", "effectivePerformance", "matchSimulation", "attributeGeneration", "squadGeneration", "worldGeneration"],
+  "required": ["version", "fitness", "morale", "ageRecoveryFactors", "boardConfidence", "expectedPoints", "positionalFamiliarity", "lineupSelection", "effectivePerformance", "matchSimulation", "injuries", "attributeGeneration", "squadGeneration", "worldGeneration"],
   "properties": {
     "version": { "type": "string", "minLength": 1 },
     "worldGeneration": { "type": "object", "additionalProperties": false,
@@ -158,6 +158,46 @@
         "cohesionFactor": { "type": "number", "exclusiveMinimum": 0 },
         "relationsFactor": { "type": "number", "exclusiveMinimum": 0 },
         "tacticalFamiliarityFactor": { "type": "number", "exclusiveMinimum": 0 }
+      }
+    },
+    "injuries": {
+      "type": "object", "additionalProperties": false,
+      "required": ["maxDailyProbability", "fatigueThreshold", "fatigueSlopePerPoint", "lesSlopePerPoint", "lesNeutral", "lesMultiplierMinimum", "lesMultiplierMaximum", "difficultyMultipliers", "maximumRecoveryDays", "touchingMaximumDays", "matchInjury"],
+      "properties": {
+        "maxDailyProbability": { "type": "number", "exclusiveMinimum": 0, "exclusiveMaximum": 1 },
+        "fatigueThreshold": { "type": "number", "minimum": 0, "maximum": 100 },
+        "fatigueSlopePerPoint": { "type": "number", "minimum": 0 },
+        "lesSlopePerPoint": { "type": "number", "minimum": 0 },
+        "lesNeutral": { "type": "integer", "minimum": 1, "maximum": 99 },
+        "lesMultiplierMinimum": { "type": "number", "exclusiveMinimum": 0 },
+        "lesMultiplierMaximum": { "type": "number", "exclusiveMinimum": 0 },
+        "difficultyMultipliers": {
+          "type": "object", "additionalProperties": false,
+          "required": ["amateur", "professional", "eliteRealistic"],
+          "properties": {
+            "amateur": { "type": "number", "exclusiveMinimum": 0 },
+            "professional": { "type": "number", "exclusiveMinimum": 0 },
+            "eliteRealistic": { "type": "number", "exclusiveMinimum": 0 }
+          }
+        },
+        "maximumRecoveryDays": { "type": "integer", "minimum": 1 },
+        "touchingMaximumDays": { "type": "integer", "minimum": 0 },
+        "matchInjury": {
+          "type": "object", "additionalProperties": false,
+          "required": ["baseProbability", "fitnessRiskPerPoint", "contactRiskPerPoint", "pressureRisk", "staminaRiskReductionPerPoint", "minimumProbability", "maximumProbability", "highContactThreshold", "maximumDaysHighContact", "maximumDaysLowContact"],
+          "properties": {
+            "baseProbability": { "type": "number", "minimum": 0 },
+            "fitnessRiskPerPoint": { "type": "number", "minimum": 0 },
+            "contactRiskPerPoint": { "type": "number", "minimum": 0 },
+            "pressureRisk": { "type": "number", "minimum": 0 },
+            "staminaRiskReductionPerPoint": { "type": "number", "minimum": 0 },
+            "minimumProbability": { "type": "number", "minimum": 0 },
+            "maximumProbability": { "type": "number", "exclusiveMinimum": 0, "exclusiveMaximum": 1 },
+            "highContactThreshold": { "type": "integer", "minimum": 0, "maximum": 100 },
+            "maximumDaysHighContact": { "type": "integer", "minimum": 1 },
+            "maximumDaysLowContact": { "type": "integer", "minimum": 1 }
+          }
+        }
       }
     },
     "matchSimulation": {

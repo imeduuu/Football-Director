@@ -33,7 +33,7 @@ public sealed class KnockoutExtraTimeStoreTests
         WithSave(save =>
         {
             SeedFixture(save.Connection, version, SeedFor(worldSeed));
-            new MatchdayProcessor(new SqliteMatchdayStore(save.Connection), simulator)
+            new MatchdayProcessor(new SqliteMatchdayStore(save.Connection, StoreInjuries), simulator)
                 .Process(worldSeed, "league", 1, 1, "season", "home", new PointsRules(3, 1, 0));
 
             var report = expectedFullReport;
@@ -126,6 +126,9 @@ INSERT INTO standings(season_id,club_id,played,won,drawn,lost,goals_for,goals_ag
 
     private static object? Scalar(SqliteConnection connection, string sql)
     { using var q = connection.CreateCommand(); q.CommandText = sql; return q.ExecuteScalar(); }
+
+    private static InjuryParams StoreInjuries =>
+        ParamsConfig.Load(Path.Combine(AppContext.BaseDirectory, "config", "params.json")).Injuries;
 
     private static MatchdaySimulator CreateSimulator() =>
         new(ParamsConfig.Load(Path.Combine(AppContext.BaseDirectory, "config", "params.json")),

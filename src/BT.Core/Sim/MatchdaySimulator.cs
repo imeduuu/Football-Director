@@ -261,7 +261,7 @@ public sealed class MatchdaySimulator : BT.Core.Competition.IMatchdaySimulator
         // Slice incident inputs: strictness 50 and the contact roll in [0,100) are fixed rules (GDD 10.5).
         var contact = rng.NextInt(0, 100);
         var incidents = SliceIncidentResolver.Resolve(minute, attack, defend, zone, attackerIndex, defenderIndex,
-            50, contact, ref rng);
+            50, contact, _parameters.Injuries, ref rng);
         foreach (var incident in incidents)
         {
             state.RecordEvent(incident);

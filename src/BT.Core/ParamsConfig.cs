@@ -25,7 +25,7 @@ public sealed class ParamsConfig
         AttributeGenerationParams attributeGeneration, SquadGenerationParams squadGeneration,
         ExpectedPointsParams expectedPoints, PositionalFamiliarityParams positionalFamiliarity,
         EffectivePerformanceParams effectivePerformance, MatchSimulationParams matchSimulation,
-        LineupSelectionWeights lineupSelection)
+        LineupSelectionWeights lineupSelection, InjuryParams injuries)
     {
         Version = version;
         Fitness = fitness;
@@ -39,6 +39,7 @@ public sealed class ParamsConfig
         EffectivePerformance = effectivePerformance;
         MatchSimulation = matchSimulation;
         LineupSelection = lineupSelection;
+        Injuries = injuries;
     }
 
     public string Version { get; }
@@ -53,6 +54,7 @@ public sealed class ParamsConfig
     public EffectivePerformanceParams EffectivePerformance { get; }
     public MatchSimulationParams MatchSimulation { get; }
     public LineupSelectionWeights LineupSelection { get; }
+    public InjuryParams Injuries { get; }
     public PlayerRatingParams PlayerRating => MatchSimulation.PlayerRating;
 
     public static IReadOnlyDictionary<PlayerAttribute, AttributeFamily> AttributeFamilies { get; } =
@@ -90,11 +92,12 @@ public sealed class ParamsConfig
         Dto dto;
         SquadGenerationParams squadGeneration;
         MatchSimulationParams matchSimulation;
+        InjuryParams injuries;
         try
         {
             using var document = JsonDocument.Parse(json);
             RejectDuplicateProperties(document.RootElement, "$");
-            EnsureRequiredProperties(document.RootElement, "version", "fitness", "morale", "ageRecoveryFactors", "boardConfidence", "attributeGeneration", "squadGeneration", "expectedPoints", "positionalFamiliarity", "lineupSelection", "effectivePerformance", "matchSimulation", "worldGeneration");
+            EnsureRequiredProperties(document.RootElement, "version", "fitness", "morale", "ageRecoveryFactors", "boardConfidence", "attributeGeneration", "squadGeneration", "expectedPoints", "positionalFamiliarity", "lineupSelection", "effectivePerformance", "matchSimulation", "worldGeneration", "injuries");
             var root = document.RootElement;
             EnsureRequiredProperties(root.GetProperty("fitness"), "minimum", "maximum", "preseasonTarget");
             EnsureRequiredProperties(root.GetProperty("morale"), "minimum", "maximum");
@@ -115,6 +118,7 @@ public sealed class ParamsConfig
                 "goalAttributeEffectPerPoint", "goalModifierMinimum", "goalModifierMaximum", "playerRating", "shotCreation",
                 "expectedGoals", "shotResolution", "widthFactors", "tacticalTension");
             matchSimulation = ParseMatchSimulation(root.GetProperty("matchSimulation"));
+            injuries = ParseInjuries(root.GetProperty("injuries"));
             var generation = root.GetProperty("attributeGeneration");
             var squad = root.GetProperty("squadGeneration");
             EnsureRequiredProperties(squad, "minimumBandCoverage", "maxAttempts", "reputationMeanShift", "divisionMeanShift", "referenceReputation", "referenceDivisionLevel", "referenceOvr", "profiles");
@@ -178,7 +182,73 @@ public sealed class ParamsConfig
                 dto.EffectivePerformance.FitnessMinimumFactor, dto.EffectivePerformance.MoraleBaseFactor,
                 dto.EffectivePerformance.MoraleRangeFactor,
                 new EmergencyGoalkeeperWeights(dto.LineupSelection.EmergencyGoalkeeper!.GoalkeepingWeight,
-                    dto.LineupSelection.EmergencyGoalkeeper.PositioningWeight, dto.LineupSelection.EmergencyGoalkeeper.RatingFactor)));
+                    dto.LineupSelection.EmergencyGoalkeeper.PositioningWeight, dto.LineupSelection.EmergencyGoalkeeper.RatingFactor)),
+            injuries);
+    }
+
+    private static InjuryParams ParseInjuries(JsonElement element)
+    {
+        if (element.ValueKind != JsonValueKind.Object)
+            throw new InvalidDataException("Invalid parameter configuration: injuries must be an object.");
+        EnsureRequiredProperties(element, "maxDailyProbability", "fatigueThreshold", "fatigueSlopePerPoint", "lesSlopePerPoint", "lesNeutral", "lesMultiplierMinimum",
+            "lesMultiplierMaximum", "difficultyMultipliers", "maximumRecoveryDays", "touchingMaximumDays", "matchInjury");
+        var difficulty = element.GetProperty("difficultyMultipliers");
+        EnsureRequiredProperties(difficulty, "amateur", "professional", "eliteRealistic");
+        var match = element.GetProperty("matchInjury");
+        EnsureRequiredProperties(match, "baseProbability", "fitnessRiskPerPoint", "contactRiskPerPoint", "pressureRisk",
+            "staminaRiskReductionPerPoint", "minimumProbability", "maximumProbability", "highContactThreshold",
+            "maximumDaysHighContact", "maximumDaysLowContact");
+        double D(JsonElement e, string path, string name) => ReadDouble(e.GetProperty(name), path + "." + name);
+        int I(JsonElement e, string path, string name) => ReadInt32(e.GetProperty(name), path + "." + name);
+        var maxDaily = D(element, "injuries", "maxDailyProbability");
+        var fatigueThreshold = D(element, "injuries", "fatigueThreshold");
+        var fatigueSlope = D(element, "injuries", "fatigueSlopePerPoint");
+        var lesSlope = D(element, "injuries", "lesSlopePerPoint");
+        var lesNeutral = I(element, "injuries", "lesNeutral");
+        var lesMinimum = D(element, "injuries", "lesMultiplierMinimum");
+        var lesMaximum = D(element, "injuries", "lesMultiplierMaximum");
+        var amateur = D(difficulty, "injuries.difficultyMultipliers", "amateur");
+        var professional = D(difficulty, "injuries.difficultyMultipliers", "professional");
+        var elite = D(difficulty, "injuries.difficultyMultipliers", "eliteRealistic");
+        var maximumRecoveryDays = I(element, "injuries", "maximumRecoveryDays");
+        var touchingMaximumDays = I(element, "injuries", "touchingMaximumDays");
+        var baseProbability = D(match, "injuries.matchInjury", "baseProbability");
+        var fitnessRisk = D(match, "injuries.matchInjury", "fitnessRiskPerPoint");
+        var contactRisk = D(match, "injuries.matchInjury", "contactRiskPerPoint");
+        var pressureRisk = D(match, "injuries.matchInjury", "pressureRisk");
+        var staminaReduction = D(match, "injuries.matchInjury", "staminaRiskReductionPerPoint");
+        var minimumProbability = D(match, "injuries.matchInjury", "minimumProbability");
+        var maximumProbability = D(match, "injuries.matchInjury", "maximumProbability");
+        var contactThreshold = I(match, "injuries.matchInjury", "highContactThreshold");
+        var daysHigh = I(match, "injuries.matchInjury", "maximumDaysHighContact");
+        var daysLow = I(match, "injuries.matchInjury", "maximumDaysLowContact");
+        if (!double.IsFinite(maxDaily) || maxDaily <= 0 || maxDaily >= 1)
+            throw new InvalidDataException("Invalid parameter configuration: injuries.maxDailyProbability must be finite and in the open interval (0,1).");
+        if (!double.IsFinite(fatigueThreshold) || fatigueThreshold < 0 || fatigueThreshold > 100 ||
+            !double.IsFinite(fatigueSlope) || fatigueSlope < 0)
+            throw new InvalidDataException("Invalid parameter configuration: injuries.fatigueThreshold must be finite and in [0,100] and fatigueSlopePerPoint finite and non-negative.");
+        if (!double.IsFinite(lesSlope) || lesSlope < 0 || lesNeutral is < 1 or > 99 ||
+            !double.IsFinite(lesMinimum) || lesMinimum <= 0 || !double.IsFinite(lesMaximum) || lesMaximum < lesMinimum)
+            throw new InvalidDataException("Invalid parameter configuration: injuries LES values require a non-negative slope, a neutral value in [1,99] and ordered positive multiplier bounds.");
+        if (!double.IsFinite(amateur) || amateur <= 0 || !double.IsFinite(professional) || professional <= 0 ||
+            !double.IsFinite(elite) || elite <= 0)
+            throw new InvalidDataException("Invalid parameter configuration: injuries.difficultyMultipliers must be finite and positive.");
+        if (maximumRecoveryDays < 1 || touchingMaximumDays < 0 || touchingMaximumDays > maximumRecoveryDays)
+            throw new InvalidDataException("Invalid parameter configuration: injuries.maximumRecoveryDays must be at least 1 and touchingMaximumDays must be within [0,maximumRecoveryDays].");
+        if (!double.IsFinite(baseProbability) || baseProbability < 0 || !double.IsFinite(fitnessRisk) || fitnessRisk < 0 ||
+            !double.IsFinite(contactRisk) || contactRisk < 0 || !double.IsFinite(pressureRisk) || pressureRisk < 0 ||
+            !double.IsFinite(staminaReduction) || staminaReduction < 0 ||
+            !double.IsFinite(minimumProbability) || minimumProbability < 0 ||
+            !double.IsFinite(maximumProbability) || maximumProbability <= 0 || maximumProbability >= 1 ||
+            minimumProbability > maximumProbability ||
+            contactThreshold is < 0 or > 100 ||
+            daysHigh < 1 || daysHigh > maximumRecoveryDays || daysLow < 1 || daysLow > maximumRecoveryDays)
+            throw new InvalidDataException("Invalid parameter configuration: injuries.matchInjury requires non-negative coefficients, probability bounds ordered within [0,1), a contact threshold in [0,100] and maximum days within [1,maximumRecoveryDays].");
+        if (daysHigh < daysLow)
+            throw new InvalidDataException("Invalid parameter configuration: 'injuries.matchInjury.maximumDaysHighContact' must be greater than or equal to 'injuries.matchInjury.maximumDaysLowContact'.");
+        return new InjuryParams(maxDaily, fatigueThreshold, fatigueSlope, lesSlope, lesNeutral, lesMinimum, lesMaximum, amateur, professional, elite,
+            maximumRecoveryDays, touchingMaximumDays, baseProbability, fitnessRisk, contactRisk, pressureRisk,
+            staminaReduction, minimumProbability, maximumProbability, contactThreshold, daysHigh, daysLow);
     }
 
     private static MatchSimulationParams ParseMatchSimulation(JsonElement element)
@@ -380,14 +450,14 @@ public sealed class ParamsConfig
 
     private static double ReadDouble(JsonElement element, string propertyName)
     {
-        if (!element.TryGetDouble(out var value))
+        if (element.ValueKind != JsonValueKind.Number || !element.TryGetDouble(out var value))
             throw new InvalidDataException($"Invalid parameter configuration: '{propertyName}' must be numeric.");
         return value;
     }
 
     private static int ReadInt32(JsonElement element, string propertyName)
     {
-        if (!element.TryGetInt32(out var value))
+        if (element.ValueKind != JsonValueKind.Number || !element.TryGetInt32(out var value))
             throw new InvalidDataException($"Invalid parameter configuration: '{propertyName}' must be an integer.");
         return value;
     }
@@ -691,6 +761,7 @@ public sealed class ParamsConfig
         public LineupSelectionDto? LineupSelection { get; set; }
         public EffectivePerformanceDto? EffectivePerformance { get; set; }
         public JsonElement MatchSimulation { get; set; }
+        public JsonElement Injuries { get; set; }
     }
 
     private sealed class FitnessDto { public double Minimum { get; set; } public double Maximum { get; set; } public double PreseasonTarget { get; set; } }
@@ -827,6 +898,63 @@ public sealed class SquadProfileBands
     public int BenchMaximum { get; }
 }
 
+/// <summary>Injury parameters (GDD 22.1 and 3.2). Every value is provisional and uncalibrated.</summary>
+public sealed class InjuryParams
+{
+    internal InjuryParams(double maxDailyProbability, double fatigueThreshold, double fatigueSlopePerPoint,
+        double lesSlopePerPoint, int lesNeutral,
+        double lesMultiplierMinimum, double lesMultiplierMaximum, double amateurDifficultyMultiplier,
+        double professionalDifficultyMultiplier, double eliteRealisticDifficultyMultiplier,
+        int maximumRecoveryDays, int touchingMaximumDays, double matchBaseProbability,
+        double matchFitnessRiskPerPoint, double matchContactRiskPerPoint, double matchPressureRisk,
+        double matchStaminaRiskReductionPerPoint, double matchMinimumProbability, double matchMaximumProbability,
+        int matchHighContactThreshold, int matchMaximumDaysHighContact, int matchMaximumDaysLowContact)
+    {
+        MaxDailyProbability = maxDailyProbability; FatigueThreshold = fatigueThreshold;
+        FatigueSlopePerPoint = fatigueSlopePerPoint; LesSlopePerPoint = lesSlopePerPoint; LesNeutral = lesNeutral;
+        LesMultiplierMinimum = lesMultiplierMinimum; LesMultiplierMaximum = lesMultiplierMaximum;
+        AmateurDifficultyMultiplier = amateurDifficultyMultiplier;
+        ProfessionalDifficultyMultiplier = professionalDifficultyMultiplier;
+        EliteRealisticDifficultyMultiplier = eliteRealisticDifficultyMultiplier;
+        MaximumRecoveryDays = maximumRecoveryDays; TouchingMaximumDays = touchingMaximumDays;
+        MatchBaseProbability = matchBaseProbability; MatchFitnessRiskPerPoint = matchFitnessRiskPerPoint;
+        MatchContactRiskPerPoint = matchContactRiskPerPoint; MatchPressureRisk = matchPressureRisk;
+        MatchStaminaRiskReductionPerPoint = matchStaminaRiskReductionPerPoint;
+        MatchMinimumProbability = matchMinimumProbability; MatchMaximumProbability = matchMaximumProbability;
+        MatchHighContactThreshold = matchHighContactThreshold;
+        MatchMaximumDaysHighContact = matchMaximumDaysHighContact; MatchMaximumDaysLowContact = matchMaximumDaysLowContact;
+    }
+    /// <summary>Daily risk ceiling, in the open interval (0,1): injury is never certain.</summary>
+    public double MaxDailyProbability { get; }
+    /// <summary>FIT at or above which the fatigue multiplier is neutral (1.0).</summary>
+    public double FatigueThreshold { get; }
+    /// <summary>Fatigue multiplier added per FIT point below the threshold.</summary>
+    public double FatigueSlopePerPoint { get; }
+    public double LesSlopePerPoint { get; }
+    public int LesNeutral { get; }
+    public double LesMultiplierMinimum { get; }
+    public double LesMultiplierMaximum { get; }
+    public double AmateurDifficultyMultiplier { get; }
+    public double ProfessionalDifficultyMultiplier { get; }
+    public double EliteRealisticDifficultyMultiplier { get; }
+    /// <summary>Longest recovery a stored injury state may carry, in calendar days.</summary>
+    public int MaximumRecoveryDays { get; }
+    /// <summary>Injuries lasting at most this many days are Tocando; longer ones are Lesionado.</summary>
+    public int TouchingMaximumDays { get; }
+    public double MatchBaseProbability { get; }
+    public double MatchFitnessRiskPerPoint { get; }
+    public double MatchContactRiskPerPoint { get; }
+    public double MatchPressureRisk { get; }
+    public double MatchStaminaRiskReductionPerPoint { get; }
+    public double MatchMinimumProbability { get; }
+    public double MatchMaximumProbability { get; }
+    /// <summary>Contact roll at or above which the longer recovery range applies.</summary>
+    public int MatchHighContactThreshold { get; }
+    /// <summary>Inclusive longest recovery, in days, of a match injury with high contact.</summary>
+    public int MatchMaximumDaysHighContact { get; }
+    /// <summary>Inclusive longest recovery, in days, of a match injury below the contact threshold.</summary>
+    public int MatchMaximumDaysLowContact { get; }
+}
 public sealed class FitnessParams
 {
     internal FitnessParams(double minimum, double maximum, double preseasonTarget) { Minimum = minimum; Maximum = maximum; PreseasonTarget = preseasonTarget; }

@@ -602,4 +602,166 @@ public sealed class ParamsConfigTests
         using var schema = JsonDocument.Parse(File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "config", "params.schema.json")));
         Assert.Equal(JsonValueKind.Object, schema.RootElement.ValueKind);
     }
+
+    [Fact]
+    public void LoadsProductionInjuryParameters()
+    {
+        var injuries = ParamsConfig.Load(ParamsPath).Injuries;
+        Assert.Equal(0.20, injuries.MaxDailyProbability); // Provisional, uncalibrated.
+        Assert.Equal(80, injuries.FatigueThreshold);
+        Assert.Equal(0.02, injuries.FatigueSlopePerPoint);
+        Assert.Equal(30, injuries.MaximumRecoveryDays);
+        Assert.Equal(3, injuries.TouchingMaximumDays);
+        Assert.Equal(0.75, injuries.AmateurDifficultyMultiplier);
+        Assert.Equal(1.00, injuries.ProfessionalDifficultyMultiplier);
+        Assert.Equal(1.20, injuries.EliteRealisticDifficultyMultiplier);
+        Assert.Equal(7, injuries.MatchMaximumDaysHighContact);
+        Assert.Equal(4, injuries.MatchMaximumDaysLowContact);
+    }
+
+    [Theory]
+    [InlineData("maxDailyProbability", "0")]
+    [InlineData("maxDailyProbability", "-0.1")]
+    [InlineData("maxDailyProbability", "1")]
+    [InlineData("maxDailyProbability", "1.5")]
+    [InlineData("maxDailyProbability", "1e999")]
+    [InlineData("fatigueThreshold", "-1")]
+    [InlineData("fatigueThreshold", "100.5")]
+    [InlineData("fatigueThreshold", "1e999")]
+    [InlineData("fatigueSlopePerPoint", "-0.02")]
+    [InlineData("fatigueSlopePerPoint", "1e999")]
+    [InlineData("lesSlopePerPoint", "-0.001")]
+    [InlineData("lesNeutral", "0")]
+    [InlineData("lesNeutral", "100")]
+    [InlineData("lesNeutral", "50.5")]
+    [InlineData("lesMultiplierMinimum", "0")]
+    [InlineData("lesMultiplierMaximum", "0.5")]
+    [InlineData("maximumRecoveryDays", "0")]
+    [InlineData("touchingMaximumDays", "-1")]
+    [InlineData("touchingMaximumDays", "31")]
+    public void RejectsInvalidInjuryParameters(string name, string literal)
+    {
+        var node = JsonNode.Parse(File.ReadAllText(ParamsPath))!;
+        node["injuries"]![name] = JsonNode.Parse(literal);
+        Assert.Throws<InvalidDataException>(() => ParamsConfig.LoadJson(node.ToJsonString()));
+    }
+
+    [Theory]
+    [InlineData("amateur", "0")]
+    [InlineData("professional", "-1")]
+    [InlineData("eliteRealistic", "0")]
+    public void RejectsNonPositiveDifficultyMultipliers(string name, string literal)
+    {
+        var node = JsonNode.Parse(File.ReadAllText(ParamsPath))!;
+        node["injuries"]!["difficultyMultipliers"]![name] = JsonNode.Parse(literal);
+        Assert.Throws<InvalidDataException>(() => ParamsConfig.LoadJson(node.ToJsonString()));
+    }
+
+    [Theory]
+    [InlineData("baseProbability", "-0.1")]
+    [InlineData("fitnessRiskPerPoint", "-0.1")]
+    [InlineData("maximumProbability", "1")]
+    [InlineData("maximumProbability", "0")]
+    [InlineData("minimumProbability", "0.5")]
+    [InlineData("highContactThreshold", "101")]
+    [InlineData("maximumDaysHighContact", "0")]
+    [InlineData("maximumDaysLowContact", "31")]
+    [InlineData("maximumProbability", "1.5")]
+    [InlineData("maximumProbability", "-0.1")]
+    [InlineData("maximumProbability", "1e999")]
+    [InlineData("minimumProbability", "-0.001")]
+    [InlineData("maximumDaysHighContact", "31")]
+    [InlineData("maximumDaysLowContact", "0")]
+    [InlineData("maximumDaysHighContact", "7.5")]
+    [InlineData("highContactThreshold", "-1")]
+    public void RejectsInvalidMatchInjuryParameters(string name, string literal)
+    {
+        var node = JsonNode.Parse(File.ReadAllText(ParamsPath))!;
+        node["injuries"]!["matchInjury"]![name] = JsonNode.Parse(literal);
+        Assert.Throws<InvalidDataException>(() => ParamsConfig.LoadJson(node.ToJsonString()));
+    }
+
+    [Fact]
+    public void RejectsHighContactDaysBelowLowContactDays()
+    {
+        var node = JsonNode.Parse(File.ReadAllText(ParamsPath))!;
+        node["injuries"]!["matchInjury"]!["maximumDaysHighContact"] = 3;
+        node["injuries"]!["matchInjury"]!["maximumDaysLowContact"] = 4;
+        var exception = Assert.Throws<InvalidDataException>(() => ParamsConfig.LoadJson(node.ToJsonString()));
+        Assert.Contains("injuries.matchInjury.maximumDaysHighContact", exception.Message);
+    }
+
+    [Fact]
+    public void AcceptsEqualHighAndLowContactDays()
+    {
+        var node = JsonNode.Parse(File.ReadAllText(ParamsPath))!;
+        node["injuries"]!["matchInjury"]!["maximumDaysHighContact"] = 4;
+        node["injuries"]!["matchInjury"]!["maximumDaysLowContact"] = 4;
+        var injuries = ParamsConfig.LoadJson(node.ToJsonString()).Injuries;
+        Assert.Equal(4, injuries.MatchMaximumDaysHighContact);
+        Assert.Equal(4, injuries.MatchMaximumDaysLowContact);
+    }
+
+    [Theory]
+    [InlineData("injuries", "maxDailyProbability", "\"0.2\"")]
+    [InlineData("injuries", "lesNeutral", "\"50\"")]
+    [InlineData("injuries", "maximumRecoveryDays", "true")]
+    [InlineData("injuries.difficultyMultipliers", "amateur", "null")]
+    [InlineData("injuries.matchInjury", "baseProbability", "\"abc\"")]
+    [InlineData("injuries.matchInjury", "maximumDaysHighContact", "[7]")]
+    public void NonNumericInjuryValueIsInvalidDataWithFieldPath(string path, string name, string literal)
+    {
+        var node = JsonNode.Parse(File.ReadAllText(ParamsPath))!;
+        JsonNode section = node;
+        foreach (var segment in path.Split('.')) section = section[segment]!;
+        section[name] = JsonNode.Parse(literal);
+        var exception = Assert.Throws<InvalidDataException>(() => ParamsConfig.LoadJson(node.ToJsonString()));
+        Assert.Contains(path + "." + name, exception.Message);
+    }
+
+    [Theory]
+    [InlineData("fitnessIntensity", "\"0.5\"")]
+    [InlineData("maximumAddedTimeMinutesPerHalf", "\"5\"")]
+    public void NonNumericValueInOtherSectionIsInvalidData(string name, string literal)
+    {
+        var node = JsonNode.Parse(File.ReadAllText(ParamsPath))!;
+        node["matchSimulation"]![name] = JsonNode.Parse(literal);
+        var exception = Assert.Throws<InvalidDataException>(() => ParamsConfig.LoadJson(node.ToJsonString()));
+        Assert.Contains(name, exception.Message);
+    }
+
+    [Fact]
+    public void RejectsMissingInjurySectionAndMissingKeys()
+    {
+        var missing = JsonNode.Parse(File.ReadAllText(ParamsPath))!;
+        missing.AsObject().Remove("injuries");
+        Assert.Throws<InvalidDataException>(() => ParamsConfig.LoadJson(missing.ToJsonString()));
+
+        var incomplete = JsonNode.Parse(File.ReadAllText(ParamsPath))!;
+        incomplete["injuries"]!.AsObject().Remove("touchingMaximumDays");
+        Assert.Throws<InvalidDataException>(() => ParamsConfig.LoadJson(incomplete.ToJsonString()));
+    }
+
+    [Theory]
+    [InlineData(5, 7, 4)]   // high-contact maximum exceeds a shorter recovery limit
+    [InlineData(5, 4, 7)]   // low-contact maximum exceeds it
+    public void RejectsMatchInjuryDaysBeyondConfiguredRecoveryLimit(int recoveryDays, int high, int low)
+    {
+        var node = JsonNode.Parse(File.ReadAllText(ParamsPath))!;
+        node["injuries"]!["maximumRecoveryDays"] = recoveryDays;
+        node["injuries"]!["touchingMaximumDays"] = 1;
+        node["injuries"]!["matchInjury"]!["maximumDaysHighContact"] = high;
+        node["injuries"]!["matchInjury"]!["maximumDaysLowContact"] = low;
+        Assert.Throws<InvalidDataException>(() => ParamsConfig.LoadJson(node.ToJsonString()));
+    }
+
+    [Fact]
+    public void AcceptsMatchInjuryDaysEqualToConfiguredRecoveryLimit()
+    {
+        var node = JsonNode.Parse(File.ReadAllText(ParamsPath))!;
+        node["injuries"]!["maximumRecoveryDays"] = 7;
+        node["injuries"]!["matchInjury"]!["maximumDaysHighContact"] = 7;
+        var injuries = ParamsConfig.LoadJson(node.ToJsonString()).Injuries;
+        Assert.Equal(7, injuries.MatchMaximumDaysHighContact);
+    }
 }

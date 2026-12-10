@@ -382,10 +382,14 @@ public enum PlayerAvailability { Disponible, Tocando, Lesionado }
 /// <summary>Simple Slice availability state with calendar-day recovery.</summary>
 public sealed class PlayerInjuryState
 {
-    public PlayerInjuryState(PlayerAvailability availability = PlayerAvailability.Disponible, int daysRemaining = 0)
+    private readonly InjuryParams _parameters;
+
+    public PlayerInjuryState(InjuryParams parameters, PlayerAvailability availability = PlayerAvailability.Disponible,
+        int daysRemaining = 0)
     {
+        _parameters = parameters ?? throw new ArgumentNullException(nameof(parameters));
         if (!Enum.IsDefined(typeof(PlayerAvailability), availability)) throw new ArgumentOutOfRangeException(nameof(availability));
-        if (daysRemaining < 0 || daysRemaining > 30 || (availability == PlayerAvailability.Disponible) != (daysRemaining == 0))
+        if (daysRemaining < 0 || daysRemaining > parameters.MaximumRecoveryDays || (availability == PlayerAvailability.Disponible) != (daysRemaining == 0))
             throw new ArgumentOutOfRangeException(nameof(daysRemaining));
         Availability = availability;
         DaysRemaining = daysRemaining;
@@ -393,8 +397,8 @@ public sealed class PlayerInjuryState
     public PlayerAvailability Availability { get; }
     public int DaysRemaining { get; }
     public PlayerInjuryState AdvanceDay() => DaysRemaining <= 1
-        ? new PlayerInjuryState()
-        : new PlayerInjuryState(Availability, DaysRemaining - 1);
+        ? new PlayerInjuryState(_parameters)
+        : new PlayerInjuryState(_parameters, Availability, DaysRemaining - 1);
 }
 
 public sealed class MatchScorer

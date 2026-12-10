@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Globalization;
 using System.Linq;
 using System.Text.Json;
+using BT.Core;
 using BT.Core.Competition;
 using BT.Core.Sim;
 using Microsoft.Data.Sqlite;
@@ -13,7 +14,12 @@ namespace BT.Data;
 public sealed class SqliteMatchdayStore : IMatchdayStore
 {
     private readonly SqliteConnection _connection;
-    public SqliteMatchdayStore(SqliteConnection connection) => _connection = connection ?? throw new ArgumentNullException(nameof(connection));
+    private readonly InjuryParams _injuries;
+    public SqliteMatchdayStore(SqliteConnection connection, InjuryParams injuries)
+    {
+        _connection = connection ?? throw new ArgumentNullException(nameof(connection));
+        _injuries = injuries ?? throw new ArgumentNullException(nameof(injuries));
+    }
 
     public T ExecuteTransaction<T>(Func<IMatchdayTransaction, T> operation)
     {
@@ -26,7 +32,7 @@ public sealed class SqliteMatchdayStore : IMatchdayStore
             {
                 // Acquire the writer reservation before fixture reads.
                 transaction = _connection.BeginTransaction(deferred: false);
-                matchdayTransaction = new Transaction(_connection, transaction);
+                matchdayTransaction = new Transaction(_connection, transaction, _injuries);
                 var result = operation(matchdayTransaction);
                 transaction.Commit();
                 return result;
@@ -53,7 +59,8 @@ public sealed class SqliteMatchdayStore : IMatchdayStore
     {
         private readonly SqliteConnection c; private readonly SqliteTransaction t;
         private readonly HashSet<string> attemptedResultFixtures = new(StringComparer.Ordinal);
-        public Transaction(SqliteConnection connection, SqliteTransaction transaction) { c = connection; t = transaction; }
+        private readonly InjuryParams injuries;
+        public Transaction(SqliteConnection connection, SqliteTransaction transaction, InjuryParams injuryParams) { c = connection; t = transaction; injuries = injuryParams; }
         private SqliteCommand Cmd(string sql) { var x = c.CreateCommand(); x.Transaction = t; x.CommandText = sql; return x; }
         private static void P(SqliteCommand x, string n, object? v) => x.Parameters.AddWithValue(n, v ?? DBNull.Value);
         public bool IsResultUniqueViolation(SqliteException exception) =>
@@ -139,7 +146,7 @@ public sealed class SqliteMatchdayStore : IMatchdayStore
         {
             foreach (var (e, n) in r.Injuries.Select((e, i) => (e, i)))
             {
-                var availability = e.InjuryDays <= 3 ? "tocando" : "lesionado"; int eventNo = Array.IndexOf(r.Events.ToArray(), e) + 1;
+                var availability = SliceIncidentResolver.AvailabilityFor(e.InjuryDays, injuries) == PlayerAvailability.Tocando ? "tocando" : "lesionado"; int eventNo = Array.IndexOf(r.Events.ToArray(), e) + 1;
                 using (var q = Cmd("INSERT INTO player_match_injuries VALUES($m,$n,$p,$club,$minute,$days,$availability);")) { P(q, "$m", id); P(q, "$n", eventNo); P(q, "$p", e.PlayerId); P(q, "$club", e.TeamId); P(q, "$minute", e.Minute); P(q, "$days", e.InjuryDays); P(q, "$availability", availability); q.ExecuteNonQuery(); }
                 using var a = Cmd("INSERT INTO player_availability(player_id,availability,days_remaining,injury_match_id,injury_event_no) VALUES($p,$availability,$days,$m,$n) ON CONFLICT(player_id) DO UPDATE SET availability=excluded.availability,days_remaining=excluded.days_remaining,injury_match_id=excluded.injury_match_id,injury_event_no=excluded.injury_event_no;"); P(a, "$p", e.PlayerId); P(a, "$availability", availability); P(a, "$days", e.InjuryDays); P(a, "$m", id); P(a, "$n", eventNo); a.ExecuteNonQuery();
             }

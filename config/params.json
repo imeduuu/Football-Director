@@ -153,6 +153,30 @@
       "i2Severity": 0.5, "i2BacklineCoveragePenalty": 0.08, "i2RivalThroughPassBonus": 0.08
     }
   },
+  "injuries": {
+    "maxDailyProbability": 0.20,
+    "fatigueThreshold": 80,
+    "fatigueSlopePerPoint": 0.02,
+    "lesSlopePerPoint": 0.005,
+    "lesNeutral": 50,
+    "lesMultiplierMinimum": 0.75,
+    "lesMultiplierMaximum": 1.25,
+    "difficultyMultipliers": { "amateur": 0.75, "professional": 1.00, "eliteRealistic": 1.20 },
+    "maximumRecoveryDays": 30,
+    "touchingMaximumDays": 3,
+    "matchInjury": {
+      "baseProbability": 0.004,
+      "fitnessRiskPerPoint": 0.0007,
+      "contactRiskPerPoint": 0.00012,
+      "pressureRisk": 0.006,
+      "staminaRiskReductionPerPoint": 0.000025,
+      "minimumProbability": 0.001,
+      "maximumProbability": 0.035,
+      "highContactThreshold": 65,
+      "maximumDaysHighContact": 7,
+      "maximumDaysLowContact": 4
+    }
+  },
   "attributeGeneration": {
     "minimum": 1,
     "maximum": 99,

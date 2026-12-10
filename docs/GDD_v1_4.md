@@ -1963,7 +1963,12 @@ rangos de recuperación; Post-MVP: recaídas detalladas, especialidades
 médicas y rehabilitación avanzada. Riesgo diario =
 riesgo_base_por_actividad × multiplicador_carga × multiplicador_fatiga ×
 multiplicador_historial × multiplicador_contacto. LES modifica la
-susceptibilidad dentro de límites acotados. Entrenamientos de alta carga
+susceptibilidad dentro de límites acotados. \[v1.4·B\] Aclaración:
+multiplicador_fatiga = 1 + max(0, umbral − FIT) × pendiente, con umbral
+80 y pendiente 0,02 (provisionales, en `params.json`); da 1,00 con FIT
+≥ 80, 1,50 con FIT 55 y 2,00 con FIT 30. El riesgo diario está acotado
+por `injuries.maxDailyProbability` (0,20 provisional), de modo que nunca
+es del 100 %. Entrenamientos de alta carga
 e intensidad y dobles sesiones aumentan exposición; descanso y gestión
 de minutos la reducen. Las lesiones de partido consideran contacto,
 entradas, fatiga y un componente aleatorio reproducible. Tipo Baja

@@ -24,7 +24,7 @@ public sealed class SqliteMatchdayStoreTests
             Seed(save);
             var table = LeagueStandings.Calculate(new[] { "home", "away" }, new[] { new LeagueResult("home", "away", 2, 0) },
                 new PointsRules(3, 1, 0), "league", "season");
-            new SqliteMatchdayStore(save.Connection).ExecuteTransaction(tx => { tx.ReplaceStandings("league", "season", table); return 0; });
+            new SqliteMatchdayStore(save.Connection, StoreInjuries).ExecuteTransaction(tx => { tx.ReplaceStandings("league", "season", table); return 0; });
             using var q = save.Connection.CreateCommand(); q.CommandText = "SELECT club_id,played,points FROM standings WHERE season_id='season' ORDER BY club_id;";
             using var r = q.ExecuteReader(); Assert.True(r.Read()); Assert.Equal("away", r.GetString(0)); Assert.Equal(1, r.GetInt32(1)); Assert.Equal(0, r.GetInt32(2));
             Assert.True(r.Read()); Assert.Equal("home", r.GetString(0)); Assert.Equal(3, r.GetInt32(2)); Assert.False(r.Read());
@@ -37,7 +37,7 @@ public sealed class SqliteMatchdayStoreTests
         WithSave(save =>
         {
             Seed(save);
-            var store = new SqliteMatchdayStore(save.Connection);
+            var store = new SqliteMatchdayStore(save.Connection, StoreInjuries);
             var invalid = LeagueStandings.Calculate(new[] { "missing-club" }, Array.Empty<LeagueResult>(),
                 new PointsRules(3, 1, 0), "league", "season");
             Assert.ThrowsAny<Exception>(() => store.ExecuteTransaction(tx =>
@@ -55,7 +55,7 @@ public sealed class SqliteMatchdayStoreTests
     {
         WithSave(save =>
         {
-            Seed(save); var store = new SqliteMatchdayStore(save.Connection);
+            Seed(save); var store = new SqliteMatchdayStore(save.Connection, StoreInjuries);
             Assert.Throws<InvalidOperationException>(() => store.ExecuteTransaction<int>(tx =>
             {
                 tx.ReplaceStandings("league", "season", Array.Empty<LeagueStanding>());
@@ -63,6 +63,26 @@ public sealed class SqliteMatchdayStoreTests
             }));
             using var q = save.Connection.CreateCommand(); q.CommandText = "SELECT count(*) FROM standings WHERE season_id='season';";
             Assert.Equal(2L, q.ExecuteScalar());
+        });
+    }
+
+    [Theory]
+    [InlineData(3, 0L)]   // Approved threshold: 1-3 days Tocando, 4+ Lesionado.
+    [InlineData(0, 0L)]   // Every injury is Lesionado.
+    [InlineData(30, 0L)]  // Every injury is Tocando.
+    public void StoredInjuryAvailabilityFollowsTheSingleConfiguredThreshold(int threshold, long mismatches)
+    {
+        var node = System.Text.Json.Nodes.JsonNode.Parse(File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "config", "params.json")))!;
+        node["injuries"]!["touchingMaximumDays"] = threshold;
+        var injuries = ParamsConfig.LoadJson(node.ToJsonString()).Injuries;
+        WithSave(save =>
+        {
+            SeedMatchday(save.Connection);
+            new MatchdayProcessor(new SqliteMatchdayStore(save.Connection, injuries), CreateSimulator())
+                .Process(123, "league", 1, 1, "season", "home", new PointsRules(3, 1, 0));
+            Assert.True(Convert.ToInt64(Scalar(save.Connection, "SELECT count(*) FROM player_match_injuries;")) > 0);
+            Assert.Equal(mismatches, Scalar(save.Connection,
+                $"SELECT count(*) FROM player_match_injuries WHERE availability <> CASE WHEN recovery_days <= {threshold} THEN 'tocando' ELSE 'lesionado' END;"));
         });
     }
 
@@ -330,9 +350,12 @@ INSERT INTO standings(season_id,club_id,played,won,drawn,lost,goals_for,goals_ag
     private static MatchdayResult RunMatchday(Microsoft.Data.Sqlite.SqliteConnection connection,
         IMatchdaySimulator? simulator = null)
     {
-        return new MatchdayProcessor(new SqliteMatchdayStore(connection), simulator ?? CreateSimulator())
+        return new MatchdayProcessor(new SqliteMatchdayStore(connection, StoreInjuries), simulator ?? CreateSimulator())
             .Process(123, "league", 1, 1, "season", "home", new PointsRules(3, 1, 0));
     }
+
+    private static InjuryParams StoreInjuries =>
+        ParamsConfig.Load(Path.Combine(AppContext.BaseDirectory, "config", "params.json")).Injuries;
 
     private static MatchdaySimulator CreateSimulator() =>
         new(ParamsConfig.Load(Path.Combine(AppContext.BaseDirectory, "config", "params.json")),

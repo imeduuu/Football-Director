@@ -12,8 +12,9 @@ public static class SliceIncidentResolver
     /// <summary>Resolve one contested action. Probabilities are bounded away from zero and one.</summary>
     public static IReadOnlyList<MatchEvent> Resolve(int minute, MatchTeamInput attackingTeam,
         MatchTeamInput defendingTeam, MatchZone zone, int attackerIndex, int defenderIndex,
-        int refereeStrictness, int contact, ref Pcg32 random)
+        int refereeStrictness, int contact, InjuryParams injuries, ref Pcg32 random)
     {
+        if (injuries is null) throw new ArgumentNullException(nameof(injuries));
         if (attackingTeam is null) throw new ArgumentNullException(nameof(attackingTeam));
         if (defendingTeam is null) throw new ArgumentNullException(nameof(defendingTeam));
         if (!Enum.IsDefined(typeof(MatchZone), zone)) throw new ArgumentOutOfRangeException(nameof(zone));
@@ -54,24 +55,36 @@ public static class SliceIncidentResolver
         else if (random.NextDouble() < Bound(0.07 + pressure * 0.045 + (dribbling - 50) * 0.0003, 0.02, 0.18))
             events.Add(new MatchEvent(minute, MatchEventType.Corner, attackingTeam.TeamId));
 
-        var fitnessRisk = (100 - attacker.Fitness) * 0.0007;
-        var injuryP = Bound(0.004 + fitnessRisk + contact * 0.00012 + pressure * 0.006 -
-            attacker.EffectiveAttributes[PlayerAttribute.Stamina] * 0.000025, 0.001, 0.035);
+        // 100 is the top of the FIT scale. The configured day maxima are inclusive; NextInt's upper bound is exclusive.
+        var fitnessRisk = (100 - attacker.Fitness) * injuries.MatchFitnessRiskPerPoint;
+        var injuryP = Bound(injuries.MatchBaseProbability + fitnessRisk + contact * injuries.MatchContactRiskPerPoint +
+            pressure * injuries.MatchPressureRisk -
+            attacker.EffectiveAttributes[PlayerAttribute.Stamina] * injuries.MatchStaminaRiskReductionPerPoint,
+            injuries.MatchMinimumProbability, injuries.MatchMaximumProbability);
         if (random.NextDouble() < injuryP)
         {
-            var days = random.NextInt(1, contact >= 65 ? 8 : 5);
+            var maximumDays = contact >= injuries.MatchHighContactThreshold
+                ? injuries.MatchMaximumDaysHighContact : injuries.MatchMaximumDaysLowContact;
+            var days = random.NextInt(1, maximumDays + 1);
             events.Add(new MatchEvent(minute, MatchEventType.Injury, attackingTeam.TeamId, attacker.PlayerId,
                 injuryDays: days));
         }
         return events.AsReadOnly();
     }
 
-    public static PlayerInjuryState StateFor(MatchEvent injury)
+    public static PlayerInjuryState StateFor(MatchEvent injury, InjuryParams injuries)
     {
         if (injury is null) throw new ArgumentNullException(nameof(injury));
+        if (injuries is null) throw new ArgumentNullException(nameof(injuries));
         if (injury.Type != MatchEventType.Injury) throw new ArgumentException("Event must be an injury.", nameof(injury));
-        return new PlayerInjuryState(injury.InjuryDays <= 3 ? PlayerAvailability.Tocando : PlayerAvailability.Lesionado,
-            injury.InjuryDays);
+        return new PlayerInjuryState(injuries, AvailabilityFor(injury.InjuryDays, injuries), injury.InjuryDays);
+    }
+
+    /// <summary>Single Tocando/Lesionado rule: at most injuries.touchingMaximumDays days is Tocando.</summary>
+    public static PlayerAvailability AvailabilityFor(int injuryDays, InjuryParams injuries)
+    {
+        if (injuries is null) throw new ArgumentNullException(nameof(injuries));
+        return injuryDays <= injuries.TouchingMaximumDays ? PlayerAvailability.Tocando : PlayerAvailability.Lesionado;
     }
 
     private static double Bound(double value, double minimum, double maximum) =>
