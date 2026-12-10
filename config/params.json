@@ -127,6 +127,24 @@
       "pressingFactors": { "LowBlock": 0.94, "Medium": 1.0, "High": 1.06, "Gegenpressing": 1.12 },
       "mentalityFactors": { "VeryDefensive": 0.94, "Defensive": 0.97, "Balanced": 1.0, "Attacking": 1.03, "Overload": 1.06 },
       "defensiveLineFactors": { "Deep": 0.96, "Normal": 1.0, "High": 1.04 }
+    },
+    "expectedGoals": {
+      "scale": 0.65, "distanceDecayMetres": 18.0, "angleBaseFactor": 0.35, "angleCosineWeight": 0.65,
+      "pressureWeight": 0.55, "minimum": 0.03, "maximum": 0.65,
+      "assistFactors": { "None": 1.0, "ThroughBall": 1.12, "Cross": 0.82, "Cutback": 1.2, "LongPass": 0.9, "Rebound": 1.08 },
+      "situationFactors": { "OpenPlay": 1.0, "CounterAttack": 1.08, "SetPiece": 0.92, "Penalty": 2.0 }
+    },
+    "shotResolution": {
+      "distanceBaseMetres": 30.0, "distancePerPitchUnit": 0.22, "distanceRandomRangeMetres": 8.0,
+      "distanceMinimumMetres": 7.0, "angleRandomRangeDegrees": 55.0, "clearChanceThreshold": 0.3,
+      "onTargetBase": 0.3, "onTargetXgWeight": 0.35, "onTargetFinishingWeight": 0.002,
+      "onTargetMinimum": 0.25, "onTargetMaximum": 0.75, "ownGoalProbability": 0.015
+    },
+    "widthFactors": { "Narrow": 0.85, "Normal": 1.0, "Wide": 1.15 },
+    "tacticalTension": {
+      "effectCap": 0.12,
+      "i1Severity": 0.75, "i1PressureEffectivenessPenalty": 0.08, "i1RivalCentralProgressionBonus": 0.06,
+      "i2Severity": 0.5, "i2BacklineCoveragePenalty": 0.08, "i2RivalThroughPassBonus": 0.08
     }
   },
   "attributeGeneration": {

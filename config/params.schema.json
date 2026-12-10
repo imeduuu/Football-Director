@@ -153,7 +153,7 @@
     },
     "matchSimulation": {
       "type": "object", "additionalProperties": false,
-      "required": ["addedTimeMinutesPerGoal", "addedTimeMinutesPerInjury", "addedTimeMinutesPerSubstitution", "addedTimeMinutesPerOtherEvent", "maximumAddedTimeMinutesPerHalf", "fitnessIntensity", "passingStyleMultipliers", "goalAttributeEffectPerPoint", "goalModifierMinimum", "goalModifierMaximum", "playerRating", "shotCreation"],
+      "required": ["addedTimeMinutesPerGoal", "addedTimeMinutesPerInjury", "addedTimeMinutesPerSubstitution", "addedTimeMinutesPerOtherEvent", "maximumAddedTimeMinutesPerHalf", "fitnessIntensity", "passingStyleMultipliers", "goalAttributeEffectPerPoint", "goalModifierMinimum", "goalModifierMaximum", "playerRating", "shotCreation", "expectedGoals", "shotResolution", "widthFactors", "tacticalTension"],
       "properties": {
         "addedTimeMinutesPerGoal": { "type": "number", "minimum": 0 },
         "addedTimeMinutesPerInjury": { "type": "number", "minimum": 0 },
@@ -221,6 +221,71 @@
                 "High": { "type": "number", "exclusiveMinimum": 0 }
               }
             }
+          }
+        },
+        "expectedGoals": {
+          "type": "object", "additionalProperties": false,
+          "required": ["scale", "distanceDecayMetres", "angleBaseFactor", "angleCosineWeight", "pressureWeight", "minimum", "maximum", "assistFactors", "situationFactors"],
+          "properties": {
+            "scale": { "type": "number", "exclusiveMinimum": 0, "maximum": 1 },
+            "distanceDecayMetres": { "type": "number", "exclusiveMinimum": 0 },
+            "angleBaseFactor": { "type": "number", "minimum": 0 },
+            "angleCosineWeight": { "type": "number", "minimum": 0 },
+            "pressureWeight": { "type": "number", "minimum": 0, "maximum": 1 },
+            "minimum": { "type": "number", "minimum": 0 },
+            "maximum": { "type": "number", "maximum": 1 },
+            "assistFactors": {
+              "type": "object", "additionalProperties": false,
+              "required": ["None", "ThroughBall", "Cross", "Cutback", "LongPass", "Rebound"],
+              "properties": {
+                "None": { "type": "number", "exclusiveMinimum": 0 }, "ThroughBall": { "type": "number", "exclusiveMinimum": 0 }, "Cross": { "type": "number", "exclusiveMinimum": 0 }, "Cutback": { "type": "number", "exclusiveMinimum": 0 }, "LongPass": { "type": "number", "exclusiveMinimum": 0 }, "Rebound": { "type": "number", "exclusiveMinimum": 0 }
+              }
+            },
+            "situationFactors": {
+              "type": "object", "additionalProperties": false,
+              "required": ["OpenPlay", "CounterAttack", "SetPiece", "Penalty"],
+              "properties": {
+                "OpenPlay": { "type": "number", "exclusiveMinimum": 0 }, "CounterAttack": { "type": "number", "exclusiveMinimum": 0 }, "SetPiece": { "type": "number", "exclusiveMinimum": 0 }, "Penalty": { "type": "number", "exclusiveMinimum": 0 }
+              }
+            }
+          }
+        },
+        "shotResolution": {
+          "type": "object", "additionalProperties": false,
+          "required": ["distanceBaseMetres", "distancePerPitchUnit", "distanceRandomRangeMetres", "distanceMinimumMetres", "angleRandomRangeDegrees", "clearChanceThreshold", "onTargetBase", "onTargetXgWeight", "onTargetFinishingWeight", "onTargetMinimum", "onTargetMaximum", "ownGoalProbability"],
+          "properties": {
+            "distanceBaseMetres": { "type": "number", "minimum": 0 },
+            "distancePerPitchUnit": { "type": "number", "minimum": 0 },
+            "distanceRandomRangeMetres": { "type": "number", "minimum": 0 },
+            "distanceMinimumMetres": { "type": "number", "minimum": 0, "maximum": 60 },
+            "angleRandomRangeDegrees": { "type": "number", "minimum": 0, "maximum": 90 },
+            "clearChanceThreshold": { "type": "number", "minimum": 0, "maximum": 1 },
+            "onTargetBase": { "type": "number", "minimum": 0 },
+            "onTargetXgWeight": { "type": "number", "minimum": 0 },
+            "onTargetFinishingWeight": { "type": "number", "minimum": 0 },
+            "onTargetMinimum": { "type": "number", "minimum": 0 },
+            "onTargetMaximum": { "type": "number", "maximum": 1 },
+            "ownGoalProbability": { "type": "number", "minimum": 0, "maximum": 1 }
+          }
+        },
+        "widthFactors": {
+          "type": "object", "additionalProperties": false,
+          "required": ["Narrow", "Normal", "Wide"],
+          "properties": {
+            "Narrow": { "type": "number", "exclusiveMinimum": 0 }, "Normal": { "type": "number", "exclusiveMinimum": 0 }, "Wide": { "type": "number", "exclusiveMinimum": 0 }
+          }
+        },
+        "tacticalTension": {
+          "type": "object", "additionalProperties": false,
+          "required": ["effectCap", "i1Severity", "i1PressureEffectivenessPenalty", "i1RivalCentralProgressionBonus", "i2Severity", "i2BacklineCoveragePenalty", "i2RivalThroughPassBonus"],
+          "properties": {
+            "effectCap": { "type": "number", "minimum": 0, "exclusiveMaximum": 1 },
+            "i1Severity": { "type": "number", "minimum": 0, "maximum": 1 },
+            "i1PressureEffectivenessPenalty": { "type": "number", "minimum": 0 },
+            "i1RivalCentralProgressionBonus": { "type": "number", "minimum": 0 },
+            "i2Severity": { "type": "number", "minimum": 0, "maximum": 1 },
+            "i2BacklineCoveragePenalty": { "type": "number", "minimum": 0 },
+            "i2RivalThroughPassBonus": { "type": "number", "minimum": 0 }
           }
         }
       }

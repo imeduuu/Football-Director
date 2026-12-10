@@ -216,6 +216,49 @@ public sealed class MatchdaySimulatorTests
         Assert.Equal(expectedSha256, actual);
     }
 
+    [Theory]
+    [InlineData(EngineVersion.V10_10, "0edc186a501ebb915f21ae2a930d74d3d3ec8b582c8d126a3c99db2decaea07c")]
+    [InlineData(EngineVersion.V10_11, "25ab28f2c173d08f761111a9daccd0218f91a9137b3b58a9257814582d4ea883")]
+    public void WidthAndPressingInputsProducePinnedEventStream(EngineVersion version, string expectedSha256)
+    {
+        // Pins width factors and LowBlock/High/Gegenpressing inputs (GDD 14.7). Knockout extra time is not pinned:
+        // a tied knockout currently throws in MatchState.StartExtraTime (pre-existing, out of scope).
+        var simulator = CreateSimulator();
+        var keys = new System.Text.StringBuilder();
+        for (ulong seed = 1; seed <= 24; seed++)
+        {
+            var report = simulator.SimulateFull(new MatchInput(
+                TacticTeam("home", 60, TeamWidth.Narrow, PressingStyle.LowBlock),
+                TacticTeam("away", 60, TeamWidth.Wide, PressingStyle.Gegenpressing), seed, version));
+            Append(keys, report);
+        }
+        for (ulong seed = 1; seed <= 60; seed++)
+        {
+            var report = simulator.SimulateFull(new MatchInput(
+                TacticTeam("home", 60, TeamWidth.Wide, PressingStyle.High),
+                TacticTeam("away", 60, TeamWidth.Narrow, PressingStyle.Medium), seed, version,
+                isNeutralVenue: true));
+            Append(keys, report);
+        }
+        var actual = Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(
+            System.Text.Encoding.UTF8.GetBytes(keys.ToString()))).ToLowerInvariant();
+        Assert.Equal(expectedSha256, actual);
+    }
+
+    private static void Append(System.Text.StringBuilder keys, MatchReport report)
+    {
+        keys.Append(report.Score.HomeGoals).Append('-').Append(report.Score.AwayGoals).Append('|')
+            .Append(report.Home.Shots).Append('|').Append(report.Away.Shots).Append('|').Append(report.DurationMinutes).Append('\n');
+        foreach (var matchEvent in report.Events) keys.Append(EventKey(matchEvent)).Append('\n');
+    }
+
+    private static MatchTeamInput TacticTeam(string teamId, int level, TeamWidth width, PressingStyle pressing)
+    {
+        var team = LevelTeam(teamId, level);
+        return new MatchTeamInput(team.TeamId, team.Starters, team.Substitutes,
+            new MatchTactics("4-4-2", TacticalMentality.Balanced, PassingStyle.Mixed, pressing, DefensiveLine.Normal, width));
+    }
+
     private static MatchTeamInput LevelTeam(string teamId, int level)
     {
         var attributes = Enum.GetValues(typeof(PlayerAttribute)).Cast<PlayerAttribute>()

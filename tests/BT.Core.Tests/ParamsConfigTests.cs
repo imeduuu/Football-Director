@@ -195,6 +195,263 @@ public sealed class ParamsConfigTests
     }
 
     [Fact]
+    public void LoadsMatchModelConstantsBitExactToFormerLiterals()
+    {
+        var match = ParamsConfig.Load(ParamsPath).MatchSimulation;
+        static void Same(double expected, double actual) =>
+            Assert.Equal(BitConverter.DoubleToInt64Bits(expected), BitConverter.DoubleToInt64Bits(actual));
+
+        var xg = match.ExpectedGoals;
+        Same(0.65, xg.Scale); Same(18.0, xg.DistanceDecayMetres); Same(0.35, xg.AngleBaseFactor);
+        Same(0.65, xg.AngleCosineWeight); Same(0.55, xg.PressureWeight); Same(0.03, xg.Minimum); Same(0.65, xg.Maximum);
+        Same(1.0, xg.AssistFactors[ShotAssistType.None]); Same(1.12, xg.AssistFactors[ShotAssistType.ThroughBall]);
+        Same(0.82, xg.AssistFactors[ShotAssistType.Cross]); Same(1.20, xg.AssistFactors[ShotAssistType.Cutback]);
+        Same(0.90, xg.AssistFactors[ShotAssistType.LongPass]); Same(1.08, xg.AssistFactors[ShotAssistType.Rebound]);
+        Same(1.0, xg.SituationFactors[ShotSituation.OpenPlay]); Same(1.08, xg.SituationFactors[ShotSituation.CounterAttack]);
+        Same(0.92, xg.SituationFactors[ShotSituation.SetPiece]); Same(2.0, xg.SituationFactors[ShotSituation.Penalty]);
+
+        var shot = match.ShotResolution;
+        Same(30.0, shot.DistanceBaseMetres); Same(0.22, shot.DistancePerPitchUnit); Same(8.0, shot.DistanceRandomRangeMetres);
+        Same(7.0, shot.DistanceMinimumMetres); Same(55.0, shot.AngleRandomRangeDegrees); Same(0.30, shot.ClearChanceThreshold);
+        Same(0.30, shot.OnTargetBase); Same(0.35, shot.OnTargetXgWeight); Same(0.002, shot.OnTargetFinishingWeight);
+        Same(0.25, shot.OnTargetMinimum); Same(0.75, shot.OnTargetMaximum); Same(0.015, shot.OwnGoalProbability);
+
+        Same(0.85, match.WidthFactors[TeamWidth.Narrow]); Same(1.0, match.WidthFactors[TeamWidth.Normal]);
+        Same(1.15, match.WidthFactors[TeamWidth.Wide]);
+
+        var tension = match.TacticalTension;
+        Same(0.12, tension.EffectCap); Same(0.75, tension.I1Severity); Same(0.08, tension.I1PressureEffectivenessPenalty);
+        Same(0.06, tension.I1RivalCentralProgressionBonus); Same(0.5, tension.I2Severity);
+        Same(0.08, tension.I2BacklineCoveragePenalty); Same(0.08, tension.I2RivalThroughPassBonus);
+    }
+
+    [Theory]
+    [InlineData("expectedGoals", "scale", 0.0)]
+    [InlineData("expectedGoals", "scale", 1.1)]
+    [InlineData("expectedGoals", "distanceDecayMetres", 0.0)]
+    [InlineData("expectedGoals", "pressureWeight", 1.1)]
+    [InlineData("expectedGoals", "minimum", 0.7)]
+    [InlineData("shotResolution", "onTargetMaximum", 1.1)]
+    [InlineData("shotResolution", "ownGoalProbability", -0.01)]
+    [InlineData("shotResolution", "distanceBaseMetres", 60.0)]
+    [InlineData("shotResolution", "angleRandomRangeDegrees", 91.0)]
+    [InlineData("tacticalTension", "effectCap", 1.0)]
+    [InlineData("tacticalTension", "i1Severity", 1.5)]
+    public void RejectsInvalidMatchModelValues(string section, string property, double value)
+    {
+        var node = JsonNode.Parse(File.ReadAllText(ParamsPath))!;
+        node["matchSimulation"]![section]![property] = value;
+        Assert.Throws<InvalidDataException>(() => ParamsConfig.LoadJson(node.ToJsonString()));
+    }
+
+    [Theory]
+    [InlineData("expectedGoals")]
+    [InlineData("shotResolution")]
+    [InlineData("widthFactors")]
+    [InlineData("tacticalTension")]
+    public void RejectsMissingMatchModelSections(string section)
+    {
+        var node = JsonNode.Parse(File.ReadAllText(ParamsPath))!;
+        node["matchSimulation"]!.AsObject().Remove(section);
+        Assert.Throws<InvalidDataException>(() => ParamsConfig.LoadJson(node.ToJsonString()));
+    }
+
+    [Fact]
+    public void RejectsIncompleteMatchModelFactorTables()
+    {
+        var assist = JsonNode.Parse(File.ReadAllText(ParamsPath))!;
+        assist["matchSimulation"]!["expectedGoals"]!["assistFactors"]!.AsObject().Remove("Rebound");
+        Assert.Throws<InvalidDataException>(() => ParamsConfig.LoadJson(assist.ToJsonString()));
+
+        var situation = JsonNode.Parse(File.ReadAllText(ParamsPath))!;
+        situation["matchSimulation"]!["expectedGoals"]!["situationFactors"]!.AsObject().Remove("Penalty");
+        Assert.Throws<InvalidDataException>(() => ParamsConfig.LoadJson(situation.ToJsonString()));
+
+        var width = JsonNode.Parse(File.ReadAllText(ParamsPath))!;
+        width["matchSimulation"]!["widthFactors"]!.AsObject().Remove("Wide");
+        Assert.Throws<InvalidDataException>(() => ParamsConfig.LoadJson(width.ToJsonString()));
+    }
+
+    [Theory]
+    [InlineData("expectedGoals", "scale", -0.1)]
+    [InlineData("expectedGoals", "distanceDecayMetres", -1.0)]
+    [InlineData("expectedGoals", "angleBaseFactor", -0.01)]
+    [InlineData("expectedGoals", "angleCosineWeight", -0.01)]
+    [InlineData("expectedGoals", "pressureWeight", -0.01)]
+    [InlineData("expectedGoals", "minimum", -0.01)]
+    [InlineData("expectedGoals", "maximum", 1.01)]
+    [InlineData("expectedGoals", "maximum", 0.02)]
+    [InlineData("shotResolution", "distanceBaseMetres", 52.01)]
+    [InlineData("shotResolution", "distancePerPitchUnit", -0.01)]
+    [InlineData("shotResolution", "distanceRandomRangeMetres", -0.01)]
+    [InlineData("shotResolution", "distanceRandomRangeMetres", 30.01)]
+    [InlineData("shotResolution", "distanceMinimumMetres", -0.01)]
+    [InlineData("shotResolution", "distanceMinimumMetres", 60.01)]
+    [InlineData("shotResolution", "angleRandomRangeDegrees", -0.01)]
+    [InlineData("shotResolution", "clearChanceThreshold", -0.01)]
+    [InlineData("shotResolution", "clearChanceThreshold", 1.01)]
+    [InlineData("shotResolution", "onTargetBase", -0.01)]
+    [InlineData("shotResolution", "onTargetXgWeight", -0.01)]
+    [InlineData("shotResolution", "onTargetFinishingWeight", -0.01)]
+    [InlineData("shotResolution", "onTargetMinimum", -0.01)]
+    [InlineData("shotResolution", "onTargetMinimum", 0.76)]
+    [InlineData("shotResolution", "ownGoalProbability", 1.01)]
+    [InlineData("tacticalTension", "effectCap", -0.01)]
+    [InlineData("tacticalTension", "i1Severity", -0.01)]
+    [InlineData("tacticalTension", "i2Severity", 1.01)]
+    [InlineData("tacticalTension", "i2Severity", -0.01)]
+    [InlineData("tacticalTension", "i1PressureEffectivenessPenalty", -0.01)]
+    [InlineData("tacticalTension", "i1RivalCentralProgressionBonus", -0.01)]
+    [InlineData("tacticalTension", "i2BacklineCoveragePenalty", -0.01)]
+    [InlineData("tacticalTension", "i2RivalThroughPassBonus", -0.01)]
+    public void RejectsOutOfRangeMatchModelValuesOnEachBound(string section, string property, double value)
+    {
+        var node = JsonNode.Parse(File.ReadAllText(ParamsPath))!;
+        node["matchSimulation"]![section]![property] = value;
+        Assert.Throws<InvalidDataException>(() => ParamsConfig.LoadJson(node.ToJsonString()));
+    }
+
+    [Theory]
+    [InlineData("expectedGoals", "scale")]
+    [InlineData("shotResolution", "distanceBaseMetres")]
+    [InlineData("shotResolution", "ownGoalProbability")]
+    [InlineData("tacticalTension", "i1PressureEffectivenessPenalty")]
+    public void RejectsNonFiniteMatchModelValues(string section, string property)
+    {
+        var json = JsonNode.Parse(File.ReadAllText(ParamsPath))!;
+        json["matchSimulation"]![section]![property] = 0.5;
+        var text = json.ToJsonString();
+        Assert.Throws<InvalidDataException>(() => ParamsConfig.LoadJson(text.Replace($"\"{property}\":0.5", $"\"{property}\":1e999")));
+    }
+
+    public static TheoryData<string, string> MatchModelPropertyNames()
+    {
+        var data = new TheoryData<string, string>();
+        foreach (var name in new[] { "scale", "distanceDecayMetres", "angleBaseFactor", "angleCosineWeight", "pressureWeight",
+            "minimum", "maximum", "assistFactors", "situationFactors" }) data.Add("expectedGoals", name);
+        foreach (var name in new[] { "distanceBaseMetres", "distancePerPitchUnit", "distanceRandomRangeMetres",
+            "distanceMinimumMetres", "angleRandomRangeDegrees", "clearChanceThreshold", "onTargetBase", "onTargetXgWeight",
+            "onTargetFinishingWeight", "onTargetMinimum", "onTargetMaximum", "ownGoalProbability" }) data.Add("shotResolution", name);
+        foreach (var name in new[] { "effectCap", "i1Severity", "i1PressureEffectivenessPenalty", "i1RivalCentralProgressionBonus",
+            "i2Severity", "i2BacklineCoveragePenalty", "i2RivalThroughPassBonus" }) data.Add("tacticalTension", name);
+        return data;
+    }
+
+    [Theory]
+    [MemberData(nameof(MatchModelPropertyNames))]
+    public void RejectsMissingMatchModelProperty(string section, string property)
+    {
+        var node = JsonNode.Parse(File.ReadAllText(ParamsPath))!;
+        node["matchSimulation"]![section]!.AsObject().Remove(property);
+        Assert.Throws<InvalidDataException>(() => ParamsConfig.LoadJson(node.ToJsonString()));
+    }
+
+    [Theory]
+    [InlineData("expectedGoals/assistFactors", "None")]
+    [InlineData("expectedGoals/assistFactors", "ThroughBall")]
+    [InlineData("expectedGoals/assistFactors", "Cross")]
+    [InlineData("expectedGoals/assistFactors", "Cutback")]
+    [InlineData("expectedGoals/assistFactors", "LongPass")]
+    [InlineData("expectedGoals/assistFactors", "Rebound")]
+    [InlineData("expectedGoals/situationFactors", "OpenPlay")]
+    [InlineData("expectedGoals/situationFactors", "CounterAttack")]
+    [InlineData("expectedGoals/situationFactors", "SetPiece")]
+    [InlineData("expectedGoals/situationFactors", "Penalty")]
+    [InlineData("widthFactors", "Narrow")]
+    [InlineData("widthFactors", "Normal")]
+    [InlineData("widthFactors", "Wide")]
+    public void RejectsInvalidMatchModelTableEntries(string tablePath, string key)
+    {
+        foreach (var bad in new[] { "0", "-1", "1e999" })
+        {
+            var node = JsonNode.Parse(File.ReadAllText(ParamsPath))!;
+            var table = node["matchSimulation"]!;
+            foreach (var part in tablePath.Split('/')) table = table[part]!;
+            table[key] = 0.5;
+            var text = node.ToJsonString().Replace($"\"{key}\":0.5", $"\"{key}\":{bad}");
+            Assert.Throws<InvalidDataException>(() => ParamsConfig.LoadJson(text));
+        }
+    }
+
+    [Theory]
+    [InlineData("expectedGoals/assistFactors")]
+    [InlineData("expectedGoals/situationFactors")]
+    [InlineData("widthFactors")]
+    public void RejectsUnknownMatchModelTableKeysAndNonObjectTables(string tablePath)
+    {
+        var unknown = JsonNode.Parse(File.ReadAllText(ParamsPath))!;
+        var table = unknown["matchSimulation"]!;
+        foreach (var part in tablePath.Split('/')) table = table[part]!;
+        table["Bogus"] = 1.0;
+        Assert.Throws<InvalidDataException>(() => ParamsConfig.LoadJson(unknown.ToJsonString()));
+
+        var replaced = JsonNode.Parse(File.ReadAllText(ParamsPath))!;
+        var parent = replaced["matchSimulation"]!;
+        var parts = tablePath.Split('/');
+        for (var i = 0; i < parts.Length - 1; i++) parent = parent[parts[i]]!;
+        parent[parts[^1]] = 1.0;
+        Assert.Throws<InvalidDataException>(() => ParamsConfig.LoadJson(replaced.ToJsonString()));
+    }
+
+    [Theory]
+    [InlineData("expectedGoals", "scale", 1.0)]
+    [InlineData("expectedGoals", "pressureWeight", 0.0)]
+    [InlineData("expectedGoals", "pressureWeight", 1.0)]
+    [InlineData("expectedGoals", "angleBaseFactor", 0.0)]
+    [InlineData("expectedGoals", "angleCosineWeight", 0.0)]
+    [InlineData("expectedGoals", "minimum", 0.0)]
+    [InlineData("expectedGoals", "maximum", 1.0)]
+    [InlineData("expectedGoals", "maximum", 0.03)]
+    [InlineData("shotResolution", "distanceBaseMetres", 52.0)]
+    [InlineData("shotResolution", "distanceRandomRangeMetres", 0.0)]
+    [InlineData("shotResolution", "distancePerPitchUnit", 0.0)]
+    [InlineData("shotResolution", "distanceMinimumMetres", 0.0)]
+    [InlineData("shotResolution", "distanceMinimumMetres", 60.0)]
+    [InlineData("shotResolution", "angleRandomRangeDegrees", 0.0)]
+    [InlineData("shotResolution", "angleRandomRangeDegrees", 90.0)]
+    [InlineData("shotResolution", "clearChanceThreshold", 0.0)]
+    [InlineData("shotResolution", "clearChanceThreshold", 1.0)]
+    [InlineData("shotResolution", "ownGoalProbability", 0.0)]
+    [InlineData("shotResolution", "ownGoalProbability", 1.0)]
+    [InlineData("shotResolution", "onTargetMinimum", 0.75)]
+    [InlineData("shotResolution", "onTargetMaximum", 1.0)]
+    [InlineData("shotResolution", "onTargetBase", 0.0)]
+    [InlineData("shotResolution", "onTargetXgWeight", 0.0)]
+    [InlineData("shotResolution", "onTargetFinishingWeight", 0.0)]
+    [InlineData("tacticalTension", "effectCap", 0.0)]
+    [InlineData("tacticalTension", "effectCap", 0.999)]
+    [InlineData("tacticalTension", "i1Severity", 0.0)]
+    [InlineData("tacticalTension", "i1Severity", 1.0)]
+    [InlineData("tacticalTension", "i2Severity", 0.0)]
+    [InlineData("tacticalTension", "i2Severity", 1.0)]
+    [InlineData("tacticalTension", "i1PressureEffectivenessPenalty", 0.0)]
+    [InlineData("tacticalTension", "i1RivalCentralProgressionBonus", 0.0)]
+    [InlineData("tacticalTension", "i2BacklineCoveragePenalty", 0.0)]
+    [InlineData("tacticalTension", "i2RivalThroughPassBonus", 0.0)]
+    public void AcceptsMatchModelValuesOnValidBoundary(string section, string property, double value)
+    {
+        var node = JsonNode.Parse(File.ReadAllText(ParamsPath))!;
+        node["matchSimulation"]![section]![property] = value;
+        var loaded = ParamsConfig.LoadJson(node.ToJsonString());
+        Assert.NotNull(loaded.MatchSimulation);
+    }
+
+    [Fact]
+    public void AcceptsEqualOrderedBoundsAndMaximumDistanceBudget()
+    {
+        var node = JsonNode.Parse(File.ReadAllText(ParamsPath))!;
+        node["matchSimulation"]!["expectedGoals"]!["minimum"] = 0.5;
+        node["matchSimulation"]!["expectedGoals"]!["maximum"] = 0.5;
+        node["matchSimulation"]!["shotResolution"]!["onTargetMinimum"] = 0.5;
+        node["matchSimulation"]!["shotResolution"]!["onTargetMaximum"] = 0.5;
+        node["matchSimulation"]!["shotResolution"]!["distanceBaseMetres"] = 40.0;
+        node["matchSimulation"]!["shotResolution"]!["distanceRandomRangeMetres"] = 20.0;
+        var match = ParamsConfig.LoadJson(node.ToJsonString()).MatchSimulation;
+        Assert.Equal(0.5, match.ExpectedGoals.Minimum);
+        Assert.Equal(0.5, match.ShotResolution.OnTargetMaximum);
+    }
+
+    [Fact]
     public void RejectsIncompleteAttributeWeightMap()
     {
         var node = JsonNode.Parse(File.ReadAllText(ParamsPath))!;

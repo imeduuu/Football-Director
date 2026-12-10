@@ -260,6 +260,71 @@ public sealed class SimulationFormulasTests
         Assert.Equal(100.0, Sum(strengths.Cells), 12);
     }
 
+    // Characterization (bit-exact) of the GDD 10.5 xG model; values recorded from the pre-externalisation code.
+    [Theory]
+    [InlineData(11.0, 0.0, ShotAssistType.None, 0.0, ShotSituation.Penalty, 4604029899060858061L)]
+    [InlineData(20.0, 30.0, ShotAssistType.None, 0.0, ShotSituation.OpenPlay, 4596205947265514193L)]
+    [InlineData(25.0, 40.0, ShotAssistType.None, 0.1, ShotSituation.OpenPlay, 4593847176863573102L)]
+    [InlineData(25.0, 40.0, ShotAssistType.ThroughBall, 0.1, ShotSituation.OpenPlay, 4594408675652337623L)]
+    [InlineData(25.0, 40.0, ShotAssistType.Cross, 0.1, ShotSituation.OpenPlay, 4592338237442946720L)]
+    [InlineData(25.0, 40.0, ShotAssistType.Cutback, 0.1, ShotSituation.OpenPlay, 4594783008178180637L)]
+    [InlineData(25.0, 40.0, ShotAssistType.LongPass, 0.1, ShotSituation.OpenPlay, 4593086902494632749L)]
+    [InlineData(25.0, 40.0, ShotAssistType.Rebound, 0.1, ShotSituation.OpenPlay, 4594221509389416116L)]
+    [InlineData(18.0, 35.0, ShotAssistType.None, 0.1, ShotSituation.OpenPlay, 4596352411549540364L)]
+    [InlineData(18.0, 35.0, ShotAssistType.None, 0.1, ShotSituation.CounterAttack, 4596927162850260760L)]
+    [InlineData(18.0, 35.0, ShotAssistType.None, 0.1, ShotSituation.SetPiece, 4595777660248819969L)]
+    [InlineData(18.0, 35.0, ShotAssistType.None, 0.1, ShotSituation.Penalty, 4600856011176910860L)]
+    [InlineData(22.0, 40.0, ShotAssistType.None, 0.18, ShotSituation.OpenPlay, 4594438412964851932L)]
+    [InlineData(60.0, 90.0, ShotAssistType.Cross, 1.0, ShotSituation.SetPiece, 4584304132692975288L)]
+    public void ExpectedGoalsIsBitExactForRecordedCases(double distance, double angle, ShotAssistType assist,
+        double pressure, ShotSituation situation, long expectedBits)
+    {
+        var actual = ExpectedGoals(new ShotOpportunity(distance, angle, assist, pressure, situation));
+        Assert.Equal(expectedBits, BitConverter.DoubleToInt64Bits(actual));
+    }
+
+    [Fact]
+    public void ExpectedGoalsSaturatesPenaltyAtMaximumAndFloorsAtMinimum()
+    {
+        Assert.Equal(0.65, ExpectedGoals(new ShotOpportunity(11, 0, ShotAssistType.None, 0, ShotSituation.Penalty)));
+        Assert.Equal(0.03, ExpectedGoals(new ShotOpportunity(60, 90, ShotAssistType.Cross, 1, ShotSituation.SetPiece)));
+    }
+
+    [Theory]
+    [InlineData(PressingStyle.Gegenpressing, DefensiveLine.Deep, 4606641986844732948L, 4607385080783249080L, 4607182418800017408L, 4607182418800017408L, 1)]
+    [InlineData(PressingStyle.LowBlock, DefensiveLine.High, 4607182418800017408L, 4607182418800017408L, 4606822130829827768L, 4607362562785112228L, 1)]
+    [InlineData(PressingStyle.Medium, DefensiveLine.Normal, 4607182418800017408L, 4607182418800017408L, 4607182418800017408L, 4607182418800017408L, 0)]
+    public void TacticalTensionIsBitExactForRecordedCases(PressingStyle pressing, DefensiveLine line,
+        long pressureBits, long centralBits, long backlineBits, long throughBits, int alerts)
+    {
+        var tension = Tension(pressing, line);
+        Assert.Equal(pressureBits, BitConverter.DoubleToInt64Bits(tension.PressureEffectivenessMultiplier));
+        Assert.Equal(centralBits, BitConverter.DoubleToInt64Bits(tension.CentralProgressionMultiplier));
+        Assert.Equal(backlineBits, BitConverter.DoubleToInt64Bits(tension.BacklineCoverageMultiplier));
+        Assert.Equal(throughBits, BitConverter.DoubleToInt64Bits(tension.ThroughPassMultiplier));
+        Assert.Equal(alerts, tension.Alerts.Count);
+    }
+
+    [Fact]
+    public void TacticalTensionMatchesDocumentedMultipliers()
+    {
+        var i1 = Tension(PressingStyle.Gegenpressing, DefensiveLine.Deep);
+        Assert.Equal(0.94, i1.PressureEffectivenessMultiplier, 12);
+        Assert.Equal(1.045, i1.CentralProgressionMultiplier, 12);
+        var i2 = Tension(PressingStyle.LowBlock, DefensiveLine.High);
+        Assert.Equal(0.96, i2.BacklineCoverageMultiplier, 12);
+        Assert.Equal(1.04, i2.ThroughPassMultiplier, 12);
+        var neutral = Tension(PressingStyle.Medium, DefensiveLine.Normal);
+        Assert.Equal(1.0, neutral.PressureEffectivenessMultiplier);
+        Assert.Equal(1.0, neutral.ThroughPassMultiplier);
+    }
+
+    private static double ExpectedGoals(ShotOpportunity opportunity) => SimulationFormulas.CalculateExpectedGoals(opportunity, LoadParams());
+
+    private static TacticalTension Tension(PressingStyle pressing, DefensiveLine line) =>
+        SimulationFormulas.CalculateTacticalTension(new MatchTactics("4-4-2", TacticalMentality.Balanced,
+            PassingStyle.Mixed, pressing, line, TeamWidth.Normal), LoadParams());
+
     private static double Sum(System.Collections.Generic.IReadOnlyList<double> values)
     {
         var total = 0.0;

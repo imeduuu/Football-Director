@@ -111,7 +111,8 @@ public sealed class ParamsConfig
             EnsureRequiredProperties(root.GetProperty("matchSimulation"), "addedTimeMinutesPerGoal",
                 "addedTimeMinutesPerInjury", "addedTimeMinutesPerSubstitution", "addedTimeMinutesPerOtherEvent",
                 "maximumAddedTimeMinutesPerHalf", "fitnessIntensity", "passingStyleMultipliers",
-                "goalAttributeEffectPerPoint", "goalModifierMinimum", "goalModifierMaximum", "playerRating", "shotCreation");
+                "goalAttributeEffectPerPoint", "goalModifierMinimum", "goalModifierMaximum", "playerRating", "shotCreation",
+                "expectedGoals", "shotResolution", "widthFactors", "tacticalTension");
             matchSimulation = ParseMatchSimulation(root.GetProperty("matchSimulation"));
             var generation = root.GetProperty("attributeGeneration");
             var squad = root.GetProperty("squadGeneration");
@@ -223,7 +224,100 @@ public sealed class ParamsConfig
             addedTimePerSubstitution, addedTimePerOtherEvent, maximumAddedTime, fitnessIntensity,
             new ReadOnlyDictionary<PassingStyle, double>(multipliers), goalAttributeEffect,
             goalModifierMinimum, goalModifierMaximum, ParsePlayerRating(rating),
-            ParseShotCreation(element.GetProperty("shotCreation")));
+            ParseShotCreation(element.GetProperty("shotCreation")),
+            ParseExpectedGoals(element.GetProperty("expectedGoals")),
+            ParseShotResolution(element.GetProperty("shotResolution")),
+            ReadFactorTable<TeamWidth>(element.GetProperty("widthFactors"), "widthFactors"),
+            ParseTacticalTension(element.GetProperty("tacticalTension")));
+    }
+
+    private static ExpectedGoalsParams ParseExpectedGoals(JsonElement element)
+    {
+        if (element.ValueKind != JsonValueKind.Object)
+            throw new InvalidDataException("Invalid parameter configuration: expectedGoals must be an object.");
+        EnsureRequiredProperties(element, "scale", "distanceDecayMetres", "angleBaseFactor", "angleCosineWeight",
+            "pressureWeight", "minimum", "maximum", "assistFactors", "situationFactors");
+        double D(string name) => ReadDouble(element.GetProperty(name), name);
+        var scale = D("scale");
+        var decay = D("distanceDecayMetres");
+        var angleBase = D("angleBaseFactor");
+        var angleCosine = D("angleCosineWeight");
+        var pressureWeight = D("pressureWeight");
+        var minimum = D("minimum");
+        var maximum = D("maximum");
+        if (!double.IsFinite(scale) || scale <= 0 || scale > 1 ||
+            !double.IsFinite(decay) || decay <= 0 ||
+            !double.IsFinite(angleBase) || angleBase < 0 ||
+            !double.IsFinite(angleCosine) || angleCosine < 0 ||
+            !double.IsFinite(pressureWeight) || pressureWeight < 0 || pressureWeight > 1 ||
+            !double.IsFinite(minimum) || minimum < 0 ||
+            !double.IsFinite(maximum) || maximum > 1 || minimum > maximum)
+            throw new InvalidDataException("Invalid parameter configuration: expectedGoals requires a scale in (0,1], a positive distance decay, non-negative angle weights, a pressure weight in [0,1], and ordered bounds within [0,1].");
+        return new ExpectedGoalsParams(scale, decay, angleBase, angleCosine, pressureWeight, minimum, maximum,
+            ReadFactorTable<ShotAssistType>(element.GetProperty("assistFactors"), "assistFactors"),
+            ReadFactorTable<ShotSituation>(element.GetProperty("situationFactors"), "situationFactors"));
+    }
+
+    private static ShotResolutionParams ParseShotResolution(JsonElement element)
+    {
+        if (element.ValueKind != JsonValueKind.Object)
+            throw new InvalidDataException("Invalid parameter configuration: shotResolution must be an object.");
+        EnsureRequiredProperties(element, "distanceBaseMetres", "distancePerPitchUnit", "distanceRandomRangeMetres",
+            "distanceMinimumMetres", "angleRandomRangeDegrees", "clearChanceThreshold", "onTargetBase",
+            "onTargetXgWeight", "onTargetFinishingWeight", "onTargetMinimum", "onTargetMaximum", "ownGoalProbability");
+        double D(string name) => ReadDouble(element.GetProperty(name), name);
+        var distanceBase = D("distanceBaseMetres");
+        var perUnit = D("distancePerPitchUnit");
+        var distanceRange = D("distanceRandomRangeMetres");
+        var distanceMinimum = D("distanceMinimumMetres");
+        var angleRange = D("angleRandomRangeDegrees");
+        var clearChance = D("clearChanceThreshold");
+        var onTargetBase = D("onTargetBase");
+        var onTargetXg = D("onTargetXgWeight");
+        var onTargetFinishing = D("onTargetFinishingWeight");
+        var onTargetMinimum = D("onTargetMinimum");
+        var onTargetMaximum = D("onTargetMaximum");
+        var ownGoal = D("ownGoalProbability");
+        // ShotOpportunity rejects distances above 60 m, so the largest generated raw distance must stay within it.
+        if (!double.IsFinite(distanceBase) || !double.IsFinite(distanceRange) || !double.IsFinite(perUnit) ||
+            !double.IsFinite(distanceMinimum) || distanceMinimum < 0 || distanceMinimum > 60 ||
+            perUnit < 0 || distanceRange < 0 || distanceBase + distanceRange > 60 ||
+            !double.IsFinite(angleRange) || angleRange < 0 || angleRange > 90 ||
+            !double.IsFinite(clearChance) || clearChance < 0 || clearChance > 1 ||
+            !double.IsFinite(onTargetBase) || onTargetBase < 0 ||
+            !double.IsFinite(onTargetXg) || onTargetXg < 0 ||
+            !double.IsFinite(onTargetFinishing) || onTargetFinishing < 0 ||
+            !double.IsFinite(onTargetMinimum) || onTargetMinimum < 0 ||
+            !double.IsFinite(onTargetMaximum) || onTargetMaximum > 1 || onTargetMinimum > onTargetMaximum ||
+            !double.IsFinite(ownGoal) || ownGoal < 0 || ownGoal > 1)
+            throw new InvalidDataException("Invalid parameter configuration: shotResolution requires a distance model within [0,60] m, an angle range in [0,90], probabilities in [0,1], non-negative weights and ordered on-target bounds.");
+        return new ShotResolutionParams(distanceBase, perUnit, distanceRange, distanceMinimum, angleRange, clearChance,
+            onTargetBase, onTargetXg, onTargetFinishing, onTargetMinimum, onTargetMaximum, ownGoal);
+    }
+
+    private static TacticalTensionParams ParseTacticalTension(JsonElement element)
+    {
+        if (element.ValueKind != JsonValueKind.Object)
+            throw new InvalidDataException("Invalid parameter configuration: tacticalTension must be an object.");
+        EnsureRequiredProperties(element, "effectCap", "i1Severity", "i1PressureEffectivenessPenalty",
+            "i1RivalCentralProgressionBonus", "i2Severity", "i2BacklineCoveragePenalty", "i2RivalThroughPassBonus");
+        double D(string name) => ReadDouble(element.GetProperty(name), name);
+        var cap = D("effectCap");
+        var i1Severity = D("i1Severity");
+        var i1Pressure = D("i1PressureEffectivenessPenalty");
+        var i1Central = D("i1RivalCentralProgressionBonus");
+        var i2Severity = D("i2Severity");
+        var i2Backline = D("i2BacklineCoveragePenalty");
+        var i2Through = D("i2RivalThroughPassBonus");
+        if (!double.IsFinite(cap) || cap < 0 || cap >= 1 ||
+            !double.IsFinite(i1Severity) || i1Severity < 0 || i1Severity > 1 ||
+            !double.IsFinite(i2Severity) || i2Severity < 0 || i2Severity > 1 ||
+            !double.IsFinite(i1Pressure) || i1Pressure < 0 ||
+            !double.IsFinite(i1Central) || i1Central < 0 ||
+            !double.IsFinite(i2Backline) || i2Backline < 0 ||
+            !double.IsFinite(i2Through) || i2Through < 0)
+            throw new InvalidDataException("Invalid parameter configuration: tacticalTension requires an effect cap in [0,1), severities in [0,1] and non-negative effect magnitudes.");
+        return new TacticalTensionParams(cap, i1Severity, i1Pressure, i1Central, i2Severity, i2Backline, i2Through);
     }
 
     private static ShotCreationParams ParseShotCreation(JsonElement element)
@@ -800,9 +894,14 @@ public sealed class MatchSimulationParams
         int maximumAddedTimeMinutesPerHalf, double fitnessIntensity,
         IReadOnlyDictionary<PassingStyle, double> passingStyleMultipliers,
         double goalAttributeEffectPerPoint, double goalModifierMinimum, double goalModifierMaximum, PlayerRatingParams playerRating,
-        ShotCreationParams shotCreation)
+        ShotCreationParams shotCreation, ExpectedGoalsParams expectedGoals, ShotResolutionParams shotResolution,
+        IReadOnlyDictionary<TeamWidth, double> widthFactors, TacticalTensionParams tacticalTension)
     {
         ShotCreation = shotCreation;
+        ExpectedGoals = expectedGoals;
+        ShotResolution = shotResolution;
+        WidthFactors = widthFactors;
+        TacticalTension = tacticalTension;
         AddedTimeMinutesPerGoal = addedTimeMinutesPerGoal;
         AddedTimeMinutesPerInjury = addedTimeMinutesPerInjury;
         AddedTimeMinutesPerSubstitution = addedTimeMinutesPerSubstitution;
@@ -829,6 +928,87 @@ public sealed class MatchSimulationParams
     public double GoalModifierMaximum { get; }
     public PlayerRatingParams PlayerRating { get; }
     public ShotCreationParams ShotCreation { get; }
+    public ExpectedGoalsParams ExpectedGoals { get; }
+    public ShotResolutionParams ShotResolution { get; }
+    /// <summary>Multiplier applied to a formation point's lateral offset from the pitch centre (GDD 6.3).</summary>
+    public IReadOnlyDictionary<TeamWidth, double> WidthFactors { get; }
+    public TacticalTensionParams TacticalTension { get; }
+}
+
+/// <summary>Pre-finisher expected-goals model parameters (GDD 10.5).</summary>
+public sealed class ExpectedGoalsParams
+{
+    internal ExpectedGoalsParams(double scale, double distanceDecayMetres, double angleBaseFactor,
+        double angleCosineWeight, double pressureWeight, double minimum, double maximum,
+        IReadOnlyDictionary<ShotAssistType, double> assistFactors,
+        IReadOnlyDictionary<ShotSituation, double> situationFactors)
+    {
+        Scale = scale; DistanceDecayMetres = distanceDecayMetres; AngleBaseFactor = angleBaseFactor;
+        AngleCosineWeight = angleCosineWeight; PressureWeight = pressureWeight; Minimum = minimum; Maximum = maximum;
+        AssistFactors = assistFactors; SituationFactors = situationFactors;
+    }
+
+    public double Scale { get; }
+    public double DistanceDecayMetres { get; }
+    public double AngleBaseFactor { get; }
+    public double AngleCosineWeight { get; }
+    public double PressureWeight { get; }
+    public double Minimum { get; }
+    public double Maximum { get; }
+    public IReadOnlyDictionary<ShotAssistType, double> AssistFactors { get; }
+    public IReadOnlyDictionary<ShotSituation, double> SituationFactors { get; }
+}
+
+/// <summary>Shot geometry, clear-chance, on-target and own-goal parameters used by the matchday simulator (GDD 10.5).</summary>
+public sealed class ShotResolutionParams
+{
+    internal ShotResolutionParams(double distanceBaseMetres, double distancePerPitchUnit,
+        double distanceRandomRangeMetres, double distanceMinimumMetres, double angleRandomRangeDegrees,
+        double clearChanceThreshold, double onTargetBase, double onTargetXgWeight, double onTargetFinishingWeight,
+        double onTargetMinimum, double onTargetMaximum, double ownGoalProbability)
+    {
+        DistanceBaseMetres = distanceBaseMetres; DistancePerPitchUnit = distancePerPitchUnit;
+        DistanceRandomRangeMetres = distanceRandomRangeMetres; DistanceMinimumMetres = distanceMinimumMetres;
+        AngleRandomRangeDegrees = angleRandomRangeDegrees; ClearChanceThreshold = clearChanceThreshold;
+        OnTargetBase = onTargetBase; OnTargetXgWeight = onTargetXgWeight;
+        OnTargetFinishingWeight = onTargetFinishingWeight; OnTargetMinimum = onTargetMinimum;
+        OnTargetMaximum = onTargetMaximum; OwnGoalProbability = ownGoalProbability;
+    }
+
+    public double DistanceBaseMetres { get; }
+    public double DistancePerPitchUnit { get; }
+    public double DistanceRandomRangeMetres { get; }
+    public double DistanceMinimumMetres { get; }
+    public double AngleRandomRangeDegrees { get; }
+    public double ClearChanceThreshold { get; }
+    public double OnTargetBase { get; }
+    public double OnTargetXgWeight { get; }
+    public double OnTargetFinishingWeight { get; }
+    public double OnTargetMinimum { get; }
+    public double OnTargetMaximum { get; }
+    public double OwnGoalProbability { get; }
+}
+
+/// <summary>Slice tactical-incompatibility parameters (GDD 6.4); penalties and bonuses are positive magnitudes.</summary>
+public sealed class TacticalTensionParams
+{
+    internal TacticalTensionParams(double effectCap, double i1Severity, double i1PressureEffectivenessPenalty,
+        double i1RivalCentralProgressionBonus, double i2Severity, double i2BacklineCoveragePenalty,
+        double i2RivalThroughPassBonus)
+    {
+        EffectCap = effectCap; I1Severity = i1Severity;
+        I1PressureEffectivenessPenalty = i1PressureEffectivenessPenalty;
+        I1RivalCentralProgressionBonus = i1RivalCentralProgressionBonus; I2Severity = i2Severity;
+        I2BacklineCoveragePenalty = i2BacklineCoveragePenalty; I2RivalThroughPassBonus = i2RivalThroughPassBonus;
+    }
+
+    public double EffectCap { get; }
+    public double I1Severity { get; }
+    public double I1PressureEffectivenessPenalty { get; }
+    public double I1RivalCentralProgressionBonus { get; }
+    public double I2Severity { get; }
+    public double I2BacklineCoveragePenalty { get; }
+    public double I2RivalThroughPassBonus { get; }
 }
 
 /// <summary>Shot-creation parameters for GDD 10.5 (legacy V14-R threshold and V10_11 odds model) and 10.2 venue.</summary>

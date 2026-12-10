@@ -11,8 +11,8 @@ namespace BT.Core.Sim;
 /// <summary>Deterministic formulas used by world and career simulation systems.</summary>
 public static class SimulationFormulas
 {
+    // Fixed rule, not a balance parameter: half-width of the sector/lane blending band (GDD 10.4 [v1.3·A]).
     private const double ZoneBlendHalfWidth = 5.0;
-    private const double TacticalTensionEffectCap = 0.12;
 
     /// <summary>Player activity that determines daily fitness recovery.</summary>
     public enum FitnessDailyActivity { Rest, LightTraining, NormalTraining, DoubleSession, Match }
@@ -81,31 +81,20 @@ public static class SimulationFormulas
     }
 
     /// <summary>Estimates pre-finisher shot quality from geometry and context (GDD 10.5).</summary>
-    public static double CalculateExpectedGoals(ShotOpportunity opportunity)
+    public static double CalculateExpectedGoals(ShotOpportunity opportunity, ParamsConfig parameters)
     {
         if (opportunity is null) throw new ArgumentNullException(nameof(opportunity));
+        if (parameters is null) throw new ArgumentNullException(nameof(parameters));
+        var p = parameters.MatchSimulation.ExpectedGoals;
         // Distance and angle establish the baseline; context modifies it before final clamping.
-        var distanceFactor = DetMath.Exp(-opportunity.DistanceMetres / 18.0);
-        var angleFactor = 0.35 + 0.65 * DetMath.Cos(opportunity.AngleDegrees * 0.017453292519943295);
-        var assistFactor = opportunity.AssistType switch
-        {
-            ShotAssistType.ThroughBall => 1.12,
-            ShotAssistType.Cross => 0.82,
-            ShotAssistType.Cutback => 1.20,
-            ShotAssistType.LongPass => 0.90,
-            ShotAssistType.Rebound => 1.08,
-            _ => 1.0
-        };
-        var pressureFactor = 1.0 - 0.55 * opportunity.Pressure;
-        var situationFactor = opportunity.Situation switch
-        {
-            ShotSituation.CounterAttack => 1.08,
-            ShotSituation.SetPiece => 0.92,
-            ShotSituation.Penalty => 2.0,
-            _ => 1.0
-        };
-        var xg = 0.65 * distanceFactor * angleFactor * assistFactor * pressureFactor * situationFactor;
-        return Clamp(xg, 0.03, 0.65);
+        var distanceFactor = DetMath.Exp(-opportunity.DistanceMetres / p.DistanceDecayMetres);
+        // 0.017453292519943295 is pi/180 (degrees to radians), kept literal to preserve bit-exact results.
+        var angleFactor = p.AngleBaseFactor + p.AngleCosineWeight * DetMath.Cos(opportunity.AngleDegrees * 0.017453292519943295);
+        var assistFactor = p.AssistFactors[opportunity.AssistType];
+        var pressureFactor = 1.0 - p.PressureWeight * opportunity.Pressure;
+        var situationFactor = p.SituationFactors[opportunity.Situation];
+        var xg = p.Scale * distanceFactor * angleFactor * assistFactor * pressureFactor * situationFactor;
+        return Clamp(xg, p.Minimum, p.Maximum);
     }
 
     /// <summary>Calculates goal probability from pre-finisher xG and the FIN/SER and POR/AGI attributes (GDD 10.6).</summary>
@@ -134,9 +123,11 @@ public static class SimulationFormulas
     }
 
     /// <summary>Calculates Slice tactical incompatibilities as bounded intermediate-variable multipliers.</summary>
-    public static TacticalTension CalculateTacticalTension(MatchTactics tactics)
+    public static TacticalTension CalculateTacticalTension(MatchTactics tactics, ParamsConfig parameters)
     {
         if (tactics is null) throw new ArgumentNullException(nameof(tactics));
+        if (parameters is null) throw new ArgumentNullException(nameof(parameters));
+        var p = parameters.MatchSimulation.TacticalTension;
 
         var pressureEffectiveness = 0.0;
         var centralProgression = 0.0;
@@ -144,29 +135,29 @@ public static class SimulationFormulas
         var throughPass = 0.0;
         var alerts = new List<string>();
 
-        // I1: gegenpressing paired with a very deep line. Slice severity is 0.75.
+        // I1: gegenpressing paired with a very deep line (severity from config; Slice default 0.75).
         if (tactics.Pressing == PressingStyle.Gegenpressing && tactics.DefensiveLine == DefensiveLine.Deep)
         {
-            const double severity = 0.75;
-            pressureEffectiveness -= 0.08 * severity;
-            centralProgression += 0.06 * severity;
+            var severity = p.I1Severity;
+            pressureEffectiveness -= p.I1PressureEffectivenessPenalty * severity;
+            centralProgression += p.I1RivalCentralProgressionBonus * severity;
             alerts.Add("Tensión táctica: I1 — gegenpressing con línea muy atrás.");
         }
 
-        // I2: an advanced line paired with a low block. Slice severity is 0.5.
+        // I2: an advanced line paired with a low block (severity from config; Slice default 0.5).
         if (tactics.Pressing == PressingStyle.LowBlock && tactics.DefensiveLine == DefensiveLine.High)
         {
-            const double severity = 0.5;
-            backlineCoverage -= 0.08 * severity;
-            throughPass += 0.08 * severity;
+            var severity = p.I2Severity;
+            backlineCoverage -= p.I2BacklineCoveragePenalty * severity;
+            throughPass += p.I2RivalThroughPassBonus * severity;
             alerts.Add("Tensión táctica: I2 — línea adelantada con bloque bajo.");
         }
 
         // Keep each intermediate variable within the GDD's 12% cumulative relative-effect budget.
-        pressureEffectiveness = Clamp(pressureEffectiveness, -TacticalTensionEffectCap, TacticalTensionEffectCap);
-        centralProgression = Clamp(centralProgression, -TacticalTensionEffectCap, TacticalTensionEffectCap);
-        backlineCoverage = Clamp(backlineCoverage, -TacticalTensionEffectCap, TacticalTensionEffectCap);
-        throughPass = Clamp(throughPass, -TacticalTensionEffectCap, TacticalTensionEffectCap);
+        pressureEffectiveness = Clamp(pressureEffectiveness, -p.EffectCap, p.EffectCap);
+        centralProgression = Clamp(centralProgression, -p.EffectCap, p.EffectCap);
+        backlineCoverage = Clamp(backlineCoverage, -p.EffectCap, p.EffectCap);
+        throughPass = Clamp(throughPass, -p.EffectCap, p.EffectCap);
 
         return new TacticalTension(1.0 + pressureEffectiveness, 1.0 + centralProgression,
             1.0 + backlineCoverage, 1.0 + throughPass, alerts);

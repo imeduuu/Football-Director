@@ -169,6 +169,7 @@ public sealed class MatchdaySimulator : BT.Core.Competition.IMatchdaySimulator
         RecordStat(state, events, new MatchEvent(minute, MatchEventType.PassAttempt, attack.TeamId, attacker.PlayerId));
         if (rng.NextDouble() < attacker.EffectiveAttributes[PlayerAttribute.Passing] / 100.0)
             RecordStat(state, events, new MatchEvent(minute, MatchEventType.PassCompleted, attack.TeamId, attacker.PlayerId));
+        // Slice incident inputs: strictness 50 and the contact roll in [0,100) are fixed rules (GDD 10.5).
         var contact = rng.NextInt(0, 100);
         var incidents = SliceIncidentResolver.Resolve(minute, attack, defend, zone, attackerIndex, defenderIndex,
             50, contact, ref rng);
@@ -211,20 +212,21 @@ public sealed class MatchdaySimulator : BT.Core.Competition.IMatchdaySimulator
         shots[side]++;
         var shotEvent = new MatchEvent(minute, MatchEventType.Shot, attack.TeamId, attacker.PlayerId);
         state.RecordEvent(shotEvent); events.Add(shotEvent);
-        var rawDistance = 30.0 - point.Y * 0.22 + rng.NextDouble() * 8.0;
-        var distance = rawDistance < 7.0 ? 7.0 : rawDistance;
-        var angle = rng.NextDouble() * 55.0;
+        var resolution = _parameters.MatchSimulation.ShotResolution;
+        var rawDistance = resolution.DistanceBaseMetres - point.Y * resolution.DistancePerPitchUnit + rng.NextDouble() * resolution.DistanceRandomRangeMetres;
+        var distance = rawDistance < resolution.DistanceMinimumMetres ? resolution.DistanceMinimumMetres : rawDistance;
+        var angle = rng.NextDouble() * resolution.AngleRandomRangeDegrees;
         var assistType = rng.NextInt(0, 4) switch { 0 => ShotAssistType.ThroughBall, 1 => ShotAssistType.Cross, 2 => ShotAssistType.Cutback, _ => ShotAssistType.None };
-        var quality = SimulationFormulas.CalculateExpectedGoals(new ShotOpportunity(distance, angle, assistType, pressure - shotCreation.PressingFactors[PressingStyle.LowBlock], ShotSituation.OpenPlay));
+        var quality = SimulationFormulas.CalculateExpectedGoals(new ShotOpportunity(distance, angle, assistType, pressure - shotCreation.PressingFactors[PressingStyle.LowBlock], ShotSituation.OpenPlay), _parameters);
         xg[side] += quality;
-        if (quality >= 0.30) RecordStat(state, events, new MatchEvent(minute, MatchEventType.ClearChance, attack.TeamId, attacker.PlayerId));
+        if (quality >= resolution.ClearChanceThreshold) RecordStat(state, events, new MatchEvent(minute, MatchEventType.ClearChance, attack.TeamId, attacker.PlayerId));
         var keeper = defend.Starters.First(player => player.Position == Position.Goalkeeper);
         var probability = SimulationFormulas.CalculateGoalProbability(quality,
             attacker.EffectiveAttributes[PlayerAttribute.Finishing], attacker.EffectiveAttributes[PlayerAttribute.Composure],
             keeper.EffectiveAttributes[PlayerAttribute.Goalkeeping], keeper.EffectiveAttributes[PlayerAttribute.Agility], _parameters);
         var scored = rng.NextDouble() < probability;
         // Goals are always on target; missed shots use a bounded target estimate based on shot quality and finishing.
-        var onTargetShot = scored || rng.NextDouble() < ShotOnTargetProbability(quality, attacker.EffectiveAttributes[PlayerAttribute.Finishing]);
+        var onTargetShot = scored || rng.NextDouble() < ShotOnTargetProbability(resolution, quality, attacker.EffectiveAttributes[PlayerAttribute.Finishing]);
         if (onTargetShot)
         {
             onTarget[side]++;
@@ -234,7 +236,7 @@ public sealed class MatchdaySimulator : BT.Core.Competition.IMatchdaySimulator
         if (!scored && onTargetShot)
             RecordStat(state, events, new MatchEvent(minute, MatchEventType.Save, defend.TeamId, keeper.PlayerId));
         if (!scored) return;
-        var ownGoal = rng.NextDouble() < 0.015;
+        var ownGoal = rng.NextDouble() < resolution.OwnGoalProbability;
         var scorerTeam = attack.TeamId;
         var goalEvent = new MatchEvent(minute, ownGoal ? MatchEventType.OwnGoal : MatchEventType.Goal,
             ownGoal ? defend.TeamId : attack.TeamId, ownGoal ? defender.PlayerId : attacker.PlayerId);
@@ -249,10 +251,11 @@ public sealed class MatchdaySimulator : BT.Core.Competition.IMatchdaySimulator
 
     }
 
-    private static double ShotOnTargetProbability(double quality, int finishing)
+    private static double ShotOnTargetProbability(ShotResolutionParams resolution, double quality, int finishing)
     {
-        var probability = 0.30 + quality * 0.35 + finishing * 0.002;
-        return probability < 0.25 ? 0.25 : probability > 0.75 ? 0.75 : probability;
+        var probability = resolution.OnTargetBase + quality * resolution.OnTargetXgWeight + finishing * resolution.OnTargetFinishingWeight;
+        return probability < resolution.OnTargetMinimum ? resolution.OnTargetMinimum
+            : probability > resolution.OnTargetMaximum ? resolution.OnTargetMaximum : probability;
     }
 
     private static void RecordStat(MatchState state, List<MatchEvent> events, MatchEvent matchEvent)
@@ -288,11 +291,7 @@ public sealed class MatchdaySimulator : BT.Core.Competition.IMatchdaySimulator
             var candidates = byPosition[player.Position];
             offsets.TryGetValue(player.Position, out var offset);
             var point = candidates[offset];
-            var widthFactor = team.Tactics.Width switch
-            {
-                TeamWidth.Narrow => 0.85, TeamWidth.Normal => 1.0, TeamWidth.Wide => 1.15,
-                _ => throw new ArgumentOutOfRangeException()
-            };
+            var widthFactor = _parameters.MatchSimulation.WidthFactors[team.Tactics.Width];
             var adjustedX = 50 + (point.X - 50) * widthFactor;
             if (adjustedX < 0) adjustedX = 0;
             if (adjustedX > 100) adjustedX = 100;
@@ -349,8 +348,9 @@ public sealed class MatchdaySimulator : BT.Core.Competition.IMatchdaySimulator
 
     private double PenaltyProbability(MatchPlayerInput shooter, MatchPlayerInput goalkeeper)
     {
+        // Penalty spot is 11 m from goal (Laws of the Game), at angle 0.
         var xg = SimulationFormulas.CalculateExpectedGoals(new ShotOpportunity(11, 0,
-            ShotAssistType.None, 0, ShotSituation.Penalty));
+            ShotAssistType.None, 0, ShotSituation.Penalty), _parameters);
         return SimulationFormulas.CalculateGoalProbability(xg,
             shooter.EffectiveAttributes[PlayerAttribute.Finishing], shooter.EffectiveAttributes[PlayerAttribute.Composure],
             goalkeeper.EffectiveAttributes[PlayerAttribute.Goalkeeping], goalkeeper.EffectiveAttributes[PlayerAttribute.Agility], _parameters);
