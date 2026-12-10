@@ -33,7 +33,9 @@ matter.
   identical to the baseline except that the home team uses
   Attacking/Direct/High/High/Wide. Seeds `20261132` and `20261133`.
 - 100,000 matches per run, 400,000 in total.
-- Analysis: [`analyze.py`](./analyze.py) (Python standard library, reads
+- Analysis: `analyze.py`, since moved to
+  [`tools/balance-check/balance_check.py`](../../tools/balance-check/balance_check.py)
+  with bands in `bands.json` (E07-03) (Python standard library, reads
   `matches.csv`). Each run is evaluated on its own. A check is **FAIL** only
   when the 95% interval lies fully outside the band in both runs, and
   **PASS** when it lies fully inside in both. Anything else would be

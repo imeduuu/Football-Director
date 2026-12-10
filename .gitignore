@@ -41,6 +41,7 @@ save_slot_*.db
 
 # Tool output and generated balance exports
 out/
+__pycache__/
 tools/BT.Balance/exports/*.csv
 tools/BT.Balance/exports/*.json
 

@@ -12,6 +12,15 @@ Registro operativo derivado de las secciones 17 y 28 del [GDD v1.3.0](GDD_v1_3.m
 | La pantalla táctica principal es simple; la profundidad queda bajo Ajustes avanzados. | UX / diseño de juego (por asignar) | Cerrada en GDD v1.3.0 (22-11-2026) | Diseño de interfaz | Decisión registrada en §28. |
 | Quedan cerradas en estructura la copa nacional de 40 equipos, las fórmulas base de valor y salario, los límites de sectores/carriles, el rango inicial de OVR de regens (42–56), los coeficientes provisionales del rating, el calendario de 38 jornadas y el determinismo multiplataforma. | Diseño de juego y responsables de cada sistema (por asignar) | Cerradas en GDD v1.3.0 (22-11-2026) | Especificación v1.3.0 | Los valores que el GDD califica como provisionales todavía requieren calibración; el cierre de estructura no aprueba su balance final (§28). |
 
+### Criterios de aceptación de §19 (E07-03)
+
+Aprobadas por el responsable del proyecto el 09-12-2026. Las bandas operativas viven en [`tools/balance-check/bands.json`](../tools/balance-check/bands.json) y las aplica `tools/balance-check/balance_check.py`; cambiar una banda exige actualizar este registro.
+
+| Decisión | Responsable | Fecha | Etapa que la cierra | Evidencia / alcance |
+|---|---|---|---|---|
+| **Victorias locales:** 42–48% del **total** de partidos entre equipos iguales; empates y derrotas se reportan aparte. No se mide sobre partidos decididos. | Responsable del proyecto | Cerrada 09-12-2026 | Comprobador de bandas E07-03 | Coincide literalmente con la tabla de §19 del GDD v1.4 (fila «Victorias locales», marca \[v1.4·B\]). La lectura anterior «de partidos decididos» exigiría ventaja visitante con un 25–30% de empates. Se comprueba con IC de Wilson al 95% en el perfil `home`; no aplica a escenarios neutrales. |
+| **Marcadores extremos «raros»:** la cota superior del IC de Wilson al 95% de la proporción de partidos en que **algún equipo marca ≥4** debe ser ≤13%. FAIL solo si la cota inferior supera el 13% en las dos ejecuciones. | Responsable del proyecto | Cerrada 09-12-2026 | Comprobador de bandas E07-03 | §19 solo dice «marcadores extremos raros», sin número; esta decisión lo cuantifica sin contradecirlo. Referencia: dos Poisson independientes de media G/2 dan P(algún equipo ≥4) = 1 − F(3; G/2)² ≈ 8,4% con G = 2,6; 9,9% con G = 2,75; 11,6% con G = 2,9; 12,7% con G = 3,0 y 13,9% con G = 3,1. El 13% equivale a la referencia Poisson en torno a 3,0 goles/partido: deja margen para la sobredispersión leve propia del fútbol en todo el objetivo de calibración (2,6–2,9), pero señala una cola más pesada que la de un motor con goles en banda. Sustituye al umbral provisional de 5% del analizador del 30-11-2026, que fallaría incluso con un Poisson ideal. |
+
 ## Decisiones provisionales
 
 | Decisión / hipótesis | Responsable | Fecha límite | Etapa que la cierra | Criterio de cierre |
