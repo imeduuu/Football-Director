@@ -83,6 +83,15 @@ Aprobadas por el responsable del proyecto el 10-12-2026. Aclaración en GDD §10
 | **Reloj nominal 91–120 de la prórroga:** el minuto de cada evento de prórroga es el máximo entre el minuto nominal (91–120) y el minuto del último evento registrado, con tope 120. Si el tiempo reglamentario acabó tarde, los últimos intervalos de prórroga se comprimen en el minuto 120 (convención de presentación). | Responsable del proyecto | Aprobada 10-12-2026 | Prórroga E05-11 | Sin cambio de contrato: `MatchEvent`, base de datos y asistencias siguen en 0–120. `KnockoutExtraTimeTests` (cronología, 6 intervalos, `DurationMinutes` = reglamentario + 30). |
 | **Sustitución adicional en prórroga:** sin implementar; queda pendiente (ver decisiones abiertas). | Responsable del proyecto | Aprobada 10-12-2026 | Prórroga E05-11 | Ningún reglamento actual la indica (§10.3). |
 
+### Calendario de liga (E04-02)
+
+Aprobada por el responsable del proyecto el 10-12-2026. No es un cambio de regla: §3.3 ya pide localía alternada y el generador no la cumplía (con la asignación `(jornada + pareja) % 2`, cada club no fijo jugaba toda una vuelta en el mismo campo). `LeagueFixtureGenerator` no tiene consumidores en producción: no cambia ningún hash dorado, ningún dato persistido ni `EngineVersion`.
+
+| Decisión | Responsable | Fecha | Etapa que la cierra | Evidencia / alcance |
+|---|---|---|---|---|
+| **Localía de Berger clásica:** el club fijo es local en las jornadas impares (1, 3, …) y alterna; en las demás parejas, el club de la fila superior es local si el índice de la pareja es impar. Cada club alterna con un único doble por vuelta (N−2 dobles por vuelta, el mínimo teórico). Se mantienen emparejamientos por jornada, número de jornadas y segunda vuelta espejo. | Responsable del proyecto | Aprobada 10-12-2026 | Calendario E04-02 | `LeagueFixtureGeneratorTests` (N = 4, 6, 10, 20): \|local − visitante\| ≤ 1 por vuelta y 0 por temporada, rachas ≤ 2 dentro de cada vuelta y N−2 dobles por vuelta. |
+| **Racha de 3 en el paso de vuelta aceptada:** con la segunda vuelta espejo pura, N−2 clubes repiten campo entre las jornadas N−1 y N, y dos clubes (los que ocupan las posiciones 2 y 3 en el orden de `clubIds`, contando desde 1) encadenan 3 jornadas seguidas en el mismo campo. Se acepta porque ese paso coincide con el parón invernal (semanas 26–27, §3.3). No se aplica el espejo desplazado (jornada N = espejo de la 2, …, jornada 2N−2 = espejo de la 1), que dejaría todas las rachas en ≤ 2 pero rompería el espejo literal. | Responsable del proyecto | Aprobada 10-12-2026 | Calendario E04-02 | Medido para N = 4, 6, 10 y 20; fijado en `LegBoundaryHasNMinusTwoDoublesAndTwoThreeRoundStreaks`. |
+
 ## Decisiones provisionales
 
 | Decisión / hipótesis | Responsable | Fecha límite | Etapa que la cierra | Criterio de cierre |

@@ -51,8 +51,12 @@ public static class LeagueFixtureGenerator
             {
                 var first = rotation[pair];
                 var second = rotation[teamCount - 1 - pair];
-                // Alternate venue assignment around the circle to distribute home dates.
-                var firstIsHome = (round + pair) % 2 == 0;
+                // Classic Berger venues: the fixed club alternates every round; in the other pairs
+                // the top-row club is home on odd pair indices. As the rotation advances each club
+                // one position per round, every club alternates venue. Each club has at most one
+                // double, next to its match against the fixed club; the club that meets the fixed
+                // club in the first round has none (N−2 doubles per leg, the minimum).
+                var firstIsHome = pair == 0 ? round % 2 == 0 : pair % 2 == 1;
                 fixtures.Add(firstIsHome
                     ? new LeagueFixture(round + 1, first, second)
                     : new LeagueFixture(round + 1, second, first));
