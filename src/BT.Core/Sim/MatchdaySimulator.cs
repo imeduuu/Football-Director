@@ -48,8 +48,8 @@ public sealed class MatchdaySimulator : BT.Core.Competition.IMatchdaySimulator
             var homeActive = CurrentTeam(input.HomeTeam, events);
             var awayActive = CurrentTeam(input.AwayTeam, events);
             appearances.Advance(homeActive, awayActive, events, 5);
-            ResolveAttack(0, homeActive, awayActive, GetPoints(homeActive), GetPoints(awayActive), homeGrid, shots, onTarget, xg, scorers, events, state, minute, ref rng);
-            ResolveAttack(1, awayActive, homeActive, GetPoints(awayActive), GetPoints(homeActive), awayGrid, shots, onTarget, xg, scorers, events, state, minute, ref rng);
+            ResolveAttack(input, 0, homeActive, awayActive, GetPoints(homeActive), GetPoints(awayActive), homeGrid, shots, onTarget, xg, scorers, events, state, minute, ref rng);
+            ResolveAttack(input, 1, awayActive, homeActive, GetPoints(awayActive), GetPoints(homeActive), awayGrid, shots, onTarget, xg, scorers, events, state, minute, ref rng);
             ApplySubstitutions(input, state, events, appearances, minute);
             if (interval == 8)
             {
@@ -74,8 +74,8 @@ public sealed class MatchdaySimulator : BT.Core.Competition.IMatchdaySimulator
                 var homeActive = CurrentTeam(input.HomeTeam, events);
                 var awayActive = CurrentTeam(input.AwayTeam, events);
                 appearances.Advance(homeActive, awayActive, events, 5);
-                ResolveAttack(0, homeActive, awayActive, GetPoints(homeActive), GetPoints(awayActive), homeGrid, shots, onTarget, xg, scorers, events, state, eventMinute, ref rng);
-                ResolveAttack(1, awayActive, homeActive, GetPoints(awayActive), GetPoints(homeActive), awayGrid, shots, onTarget, xg, scorers, events, state, eventMinute, ref rng);
+                ResolveAttack(input, 0, homeActive, awayActive, GetPoints(homeActive), GetPoints(awayActive), homeGrid, shots, onTarget, xg, scorers, events, state, eventMinute, ref rng);
+                ResolveAttack(input, 1, awayActive, homeActive, GetPoints(awayActive), GetPoints(homeActive), awayGrid, shots, onTarget, xg, scorers, events, state, eventMinute, ref rng);
                 ApplySubstitutions(input, state, events, appearances, eventMinute);
                 state.AdvanceExtraTimeInterval();
             }
@@ -109,8 +109,8 @@ public sealed class MatchdaySimulator : BT.Core.Competition.IMatchdaySimulator
             var homeActive = CurrentTeam(input.HomeTeam, events);
             var awayActive = CurrentTeam(input.AwayTeam, events);
             appearances.Advance(homeActive, awayActive, events, 1);
-            ResolveAttack(0, homeActive, awayActive, GetPoints(homeActive), GetPoints(awayActive), homeGrid, shots, onTarget, xg, scorers, events, state, state.CurrentMinute, ref rng);
-            ResolveAttack(1, awayActive, homeActive, GetPoints(awayActive), GetPoints(homeActive), awayGrid, shots, onTarget, xg, scorers, events, state, state.CurrentMinute, ref rng);
+            ResolveAttack(input, 0, homeActive, awayActive, GetPoints(homeActive), GetPoints(awayActive), homeGrid, shots, onTarget, xg, scorers, events, state, state.CurrentMinute, ref rng);
+            ResolveAttack(input, 1, awayActive, homeActive, GetPoints(awayActive), GetPoints(homeActive), awayGrid, shots, onTarget, xg, scorers, events, state, state.CurrentMinute, ref rng);
             ApplySubstitutions(input, state, events, appearances, state.CurrentMinute);
             added = half == 0 ? state.FirstHalfAddedTime : state.SecondHalfAddedTime;
         }
@@ -152,11 +152,13 @@ public sealed class MatchdaySimulator : BT.Core.Competition.IMatchdaySimulator
         return new MatchTeamInput(original.TeamId, active, bench, original.Tactics);
     }
 
-    private void ResolveAttack(int side, MatchTeamInput attack, MatchTeamInput defend,
+    private void ResolveAttack(MatchInput input, int side, MatchTeamInput attack, MatchTeamInput defend,
         IReadOnlyList<FormationPoint> attackPoints, IReadOnlyList<FormationPoint> defendPoints,
         int[] zoneMap, int[] shots, int[] onTarget, double[] xg, List<MatchScorer> scorers,
         List<MatchEvent> events, MatchState state, int minute, ref Pcg32 rng)
     {
+        var engineVersion = input.EngineVersion;
+        var isNeutralVenue = input.IsNeutralVenue;
         var attackerIndex = ChooseOutfieldIndex(attack, state, ref rng);
         var defenderIndex = ChooseOutfieldIndex(defend, state, ref rng);
         var attacker = attack.Starters[attackerIndex];
@@ -179,22 +181,27 @@ public sealed class MatchdaySimulator : BT.Core.Competition.IMatchdaySimulator
                    attacker.EffectiveAttributes[PlayerAttribute.Pace] + attacker.EffectiveAttributes[PlayerAttribute.Finishing]) / 4.0;
         var def = (defender.EffectiveAttributes[PlayerAttribute.Marking] + defender.EffectiveAttributes[PlayerAttribute.Tackling] +
                    defender.EffectiveAttributes[PlayerAttribute.Positioning] + defender.EffectiveAttributes[PlayerAttribute.Strength]) / 4.0;
-        var pressure = defend.Tactics.Pressing switch { PressingStyle.Gegenpressing => 1.12, PressingStyle.High => 1.06, PressingStyle.Medium => 1.0, _ => 0.94 };
+        var shotCreation = _parameters.MatchSimulation.ShotCreation;
+        var pressure = shotCreation.PressingFactors[defend.Tactics.Pressing];
         var defensiveStrength = def * pressure;
         var progression = atk / (defensiveStrength < 1.0 ? 1.0 : defensiveStrength);
-        progression *= attack.Tactics.Mentality switch
+        progression *= shotCreation.MentalityFactors[attack.Tactics.Mentality];
+        progression /= shotCreation.DefensiveLineFactors[defend.Tactics.DefensiveLine];
+        // V10_11 (GDD 10.5/10.2): venue factor and smooth odds model; earlier versions keep the V14-R threshold.
+        bool createsShot;
+        if (engineVersion >= EngineVersion.V10_11)
         {
-            TacticalMentality.VeryDefensive => 0.94, TacticalMentality.Defensive => 0.97,
-            TacticalMentality.Balanced => 1.0, TacticalMentality.Attacking => 1.03,
-            TacticalMentality.Overload => 1.06, _ => throw new ArgumentOutOfRangeException()
-        };
-        var lineFactor = defend.Tactics.DefensiveLine switch
+            var venue = isNeutralVenue ? 1.0 : shotCreation.VenueProgressionFactor;
+            var venueProgression = side == 0 ? progression * venue : progression / venue;
+            createsShot = rng.NextDouble() < SimulationFormulas.CalculateShotProbability(venueProgression,
+                shotCreation.BaseShotProbability, shotCreation.ProgressionExponent, shotCreation.ProgressionLogCap);
+        }
+        else
         {
-            DefensiveLine.Deep => 0.96, DefensiveLine.Normal => 1.0,
-            DefensiveLine.High => 1.04, _ => throw new ArgumentOutOfRangeException()
-        };
-        progression /= lineFactor;
-        if (!SimulationFormulas.ProgressionCreatesShot(progression, 1.15, 0.25, ref rng))
+            createsShot = SimulationFormulas.ProgressionCreatesShot(progression, shotCreation.LegacyThreshold,
+                shotCreation.LegacyThresholdVariability, ref rng);
+        }
+        if (!createsShot)
         {
             var defensiveAction = rng.NextInt(0, 2) == 0 ? MatchEventType.TackleWon : MatchEventType.InterceptionWon;
             RecordStat(state, events, new MatchEvent(minute, defensiveAction, defend.TeamId, defender.PlayerId));
@@ -208,7 +215,7 @@ public sealed class MatchdaySimulator : BT.Core.Competition.IMatchdaySimulator
         var distance = rawDistance < 7.0 ? 7.0 : rawDistance;
         var angle = rng.NextDouble() * 55.0;
         var assistType = rng.NextInt(0, 4) switch { 0 => ShotAssistType.ThroughBall, 1 => ShotAssistType.Cross, 2 => ShotAssistType.Cutback, _ => ShotAssistType.None };
-        var quality = SimulationFormulas.CalculateExpectedGoals(new ShotOpportunity(distance, angle, assistType, pressure - 0.94, ShotSituation.OpenPlay));
+        var quality = SimulationFormulas.CalculateExpectedGoals(new ShotOpportunity(distance, angle, assistType, pressure - shotCreation.PressingFactors[PressingStyle.LowBlock], ShotSituation.OpenPlay));
         xg[side] += quality;
         if (quality >= 0.30) RecordStat(state, events, new MatchEvent(minute, MatchEventType.ClearChance, attack.TeamId, attacker.PlayerId));
         var keeper = defend.Starters.First(player => player.Position == Position.Goalkeeper);

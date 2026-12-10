@@ -153,7 +153,7 @@
     },
     "matchSimulation": {
       "type": "object", "additionalProperties": false,
-      "required": ["addedTimeMinutesPerGoal", "addedTimeMinutesPerInjury", "addedTimeMinutesPerSubstitution", "addedTimeMinutesPerOtherEvent", "maximumAddedTimeMinutesPerHalf", "fitnessIntensity", "passingStyleMultipliers", "goalAttributeEffectPerPoint", "goalModifierMinimum", "goalModifierMaximum", "playerRating"],
+      "required": ["addedTimeMinutesPerGoal", "addedTimeMinutesPerInjury", "addedTimeMinutesPerSubstitution", "addedTimeMinutesPerOtherEvent", "maximumAddedTimeMinutesPerHalf", "fitnessIntensity", "passingStyleMultipliers", "goalAttributeEffectPerPoint", "goalModifierMinimum", "goalModifierMaximum", "playerRating", "shotCreation"],
       "properties": {
         "addedTimeMinutesPerGoal": { "type": "number", "minimum": 0 },
         "addedTimeMinutesPerInjury": { "type": "number", "minimum": 0 },
@@ -184,6 +184,43 @@
             "Mixed": { "type": "number", "exclusiveMinimum": 0 },
             "Direct": { "type": "number", "exclusiveMinimum": 0 },
             "Long": { "type": "number", "exclusiveMinimum": 0 }
+          }
+        },
+        "shotCreation": {
+          "type": "object", "additionalProperties": false,
+          "required": ["legacyThreshold", "legacyThresholdVariability", "baseShotProbability", "progressionExponent", "progressionLogCap", "venueProgressionFactor", "pressingFactors", "mentalityFactors", "defensiveLineFactors"],
+          "properties": {
+            "legacyThreshold": { "type": "number", "minimum": 0 },
+            "legacyThresholdVariability": { "type": "number", "minimum": 0 },
+            "baseShotProbability": { "type": "number", "exclusiveMinimum": 0, "exclusiveMaximum": 1 },
+            "progressionExponent": { "type": "number", "exclusiveMinimum": 0 },
+            "progressionLogCap": { "type": "number", "exclusiveMinimum": 0 },
+            "venueProgressionFactor": { "type": "number", "minimum": 1 },
+            "pressingFactors": {
+              "type": "object", "additionalProperties": false,
+              "required": ["LowBlock", "Medium", "High", "Gegenpressing"],
+              "properties": {
+                "LowBlock": { "type": "number", "exclusiveMinimum": 0 }, "Medium": { "type": "number", "exclusiveMinimum": 0 },
+                "High": { "type": "number", "exclusiveMinimum": 0 }, "Gegenpressing": { "type": "number", "exclusiveMinimum": 0 }
+              }
+            },
+            "mentalityFactors": {
+              "type": "object", "additionalProperties": false,
+              "required": ["VeryDefensive", "Defensive", "Balanced", "Attacking", "Overload"],
+              "properties": {
+                "VeryDefensive": { "type": "number", "exclusiveMinimum": 0 }, "Defensive": { "type": "number", "exclusiveMinimum": 0 },
+                "Balanced": { "type": "number", "exclusiveMinimum": 0 }, "Attacking": { "type": "number", "exclusiveMinimum": 0 },
+                "Overload": { "type": "number", "exclusiveMinimum": 0 }
+              }
+            },
+            "defensiveLineFactors": {
+              "type": "object", "additionalProperties": false,
+              "required": ["Deep", "Normal", "High"],
+              "properties": {
+                "Deep": { "type": "number", "exclusiveMinimum": 0 }, "Normal": { "type": "number", "exclusiveMinimum": 0 },
+                "High": { "type": "number", "exclusiveMinimum": 0 }
+              }
+            }
           }
         }
       }

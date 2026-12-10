@@ -162,6 +162,72 @@ public sealed class MatchdaySimulatorTests
         Assert.False(appearances[bench.PlayerId].Started);
     }
 
+    [Fact]
+    public void V10_11HomeVenueFavoursHomeSideWhileNeutralVenueStaysBalanced()
+    {
+        var simulator = CreateSimulator();
+        int homeShots = 0, awayShots = 0, neutralHomeShots = 0, neutralAwayShots = 0;
+        for (ulong seed = 1; seed <= 200; seed++)
+        {
+            var home = simulator.SimulateFull(new MatchInput(LevelTeam("home", 60), LevelTeam("away", 60), seed, EngineVersion.V10_11));
+            homeShots += home.Home.Shots; awayShots += home.Away.Shots;
+            var neutral = simulator.SimulateFull(new MatchInput(LevelTeam("home", 60), LevelTeam("away", 60), seed, EngineVersion.V10_11, isNeutralVenue: true));
+            neutralHomeShots += neutral.Home.Shots; neutralAwayShots += neutral.Away.Shots;
+        }
+
+        Assert.True(homeShots > awayShots * 1.15, $"home {homeShots} vs away {awayShots}");
+        Assert.InRange(neutralHomeShots / (double)neutralAwayShots, 0.9, 1.1);
+    }
+
+    [Fact]
+    public void V10_11WeakerSideKeepsCreatingShotsUnlikeLegacyThreshold()
+    {
+        var simulator = CreateSimulator();
+        int smoothUnderdogShots = 0, legacyUnderdogShots = 0;
+        for (ulong seed = 1; seed <= 100; seed++)
+        {
+            smoothUnderdogShots += simulator.SimulateFull(new MatchInput(LevelTeam("home", 70), LevelTeam("away", 60),
+                seed, EngineVersion.V10_11, isNeutralVenue: true)).Away.Shots;
+            legacyUnderdogShots += simulator.SimulateFull(new MatchInput(LevelTeam("home", 70), LevelTeam("away", 60),
+                seed, EngineVersion.V10_10, isNeutralVenue: true)).Away.Shots;
+        }
+
+        Assert.True(smoothUnderdogShots > 300, $"underdog shots {smoothUnderdogShots}");
+        Assert.Equal(0, legacyUnderdogShots);
+    }
+
+    [Theory]
+    [InlineData(EngineVersion.V10_10, "bf6ad441893f8790252346f51e5cdc9c0b0de245e41e5ee09c3cb1a049cc6878")]
+    [InlineData(EngineVersion.V10_11, "c1560275150fed965d680c81893cd98a4ab7b0344d86ae490f25d94c058650d0")]
+    public void EngineVersionProducesPinnedEventStream(EngineVersion version, string expectedSha256)
+    {
+        // Pins each engine's behaviour: any change in the hash requires a new EngineVersion (GDD 14.7).
+        var simulator = CreateSimulator();
+        var keys = new System.Text.StringBuilder();
+        for (ulong seed = 1; seed <= 20; seed++)
+        {
+            var report = simulator.SimulateFull(new MatchInput(LevelTeam("home", 70), LevelTeam("away", 60), seed, version));
+            keys.Append(report.Score.HomeGoals).Append('-').Append(report.Score.AwayGoals).Append('|')
+                .Append(report.Home.Shots).Append('|').Append(report.Away.Shots).Append('\n');
+            foreach (var matchEvent in report.Events) keys.Append(EventKey(matchEvent)).Append('\n');
+        }
+        var actual = Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(
+            System.Text.Encoding.UTF8.GetBytes(keys.ToString()))).ToLowerInvariant();
+        Assert.Equal(expectedSha256, actual);
+    }
+
+    private static MatchTeamInput LevelTeam(string teamId, int level)
+    {
+        var attributes = Enum.GetValues(typeof(PlayerAttribute)).Cast<PlayerAttribute>()
+            .ToDictionary(attribute => attribute, _ => level);
+        var points = FormationCatalog.Load(Path.Combine(Config, "formations.json"))["4-4-2"].Points;
+        var starters = points.Select((point, index) => new MatchPlayerInput(
+            teamId + "-" + index, point.Position, attributes, 100, 70)).ToArray();
+        return new MatchTeamInput(teamId, starters, Array.Empty<MatchPlayerInput>(),
+            new MatchTactics("4-4-2", TacticalMentality.Balanced, PassingStyle.Mixed,
+                PressingStyle.Medium, DefensiveLine.Normal, TeamWidth.Normal));
+    }
+
     private static MatchdaySimulator CreateSimulator() => new(
         ParamsConfig.Load(Path.Combine(Config, "params.json")),
         FormationCatalog.Load(Path.Combine(Config, "formations.json")));

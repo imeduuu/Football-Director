@@ -116,6 +116,17 @@
       "Mixed": 1.0,
       "Direct": 0.96,
       "Long": 0.92
+    },
+    "shotCreation": {
+      "legacyThreshold": 1.15,
+      "legacyThresholdVariability": 0.25,
+      "baseShotProbability": 0.34,
+      "progressionExponent": 3.0,
+      "progressionLogCap": 0.3,
+      "venueProgressionFactor": 1.075,
+      "pressingFactors": { "LowBlock": 0.94, "Medium": 1.0, "High": 1.06, "Gegenpressing": 1.12 },
+      "mentalityFactors": { "VeryDefensive": 0.94, "Defensive": 0.97, "Balanced": 1.0, "Attacking": 1.03, "Overload": 1.06 },
+      "defensiveLineFactors": { "Deep": 0.96, "Normal": 1.0, "High": 1.04 }
     }
   },
   "attributeGeneration": {

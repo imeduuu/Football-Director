@@ -11,7 +11,9 @@ public enum EngineVersion
 {
     V10_2 = 102,
     V10_8 = 108,
-    V10_10 = 1010
+    V10_10 = 1010,
+    /// <summary>Smooth odds-based shot creation and venue factor (GDD 10.5 V10_11, 10.2).</summary>
+    V10_11 = 1011
 }
 
 public enum TacticalMentality { VeryDefensive, Defensive, Balanced, Attacking, Overload }

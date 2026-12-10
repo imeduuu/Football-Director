@@ -59,6 +59,27 @@ public static class SimulationFormulas
         return progression > adjustedThreshold;
     }
 
+    /// <summary>
+    /// V10_11 shot probability (GDD 10.5): z = c·tanh(ln(progression)/c);
+    /// odds(p) = odds(baseProbability) × e^(exponent·z). Near progression 1 this is odds × progression^exponent;
+    /// large gaps saturate at e^(±exponent·c), so p never reaches 0 or 1. Progression 1 returns the base probability.
+    /// </summary>
+    public static double CalculateShotProbability(double progression, double baseProbability, double exponent,
+        double logCap)
+    {
+        EnsureNonNegativeFinite(progression, nameof(progression));
+        EnsureNonNegativeFinite(exponent, nameof(exponent));
+        if (!double.IsFinite(baseProbability) || baseProbability <= 0.0 || baseProbability >= 1.0)
+            throw new ArgumentOutOfRangeException(nameof(baseProbability), "Base probability must be in (0,1).");
+        if (!double.IsFinite(logCap) || logCap <= 0.0)
+            throw new ArgumentOutOfRangeException(nameof(logCap), "Log cap must be finite and positive.");
+        if (progression == 0.0) return 0.0;
+        var u = DetMath.Ln(progression) / logCap;
+        var tanh = 1.0 - 2.0 / (DetMath.Exp(2.0 * u) + 1.0);
+        var odds = baseProbability / (1.0 - baseProbability) * DetMath.Exp(exponent * logCap * tanh);
+        return odds / (1.0 + odds);
+    }
+
     /// <summary>Estimates pre-finisher shot quality from geometry and context (GDD 10.5).</summary>
     public static double CalculateExpectedGoals(ShotOpportunity opportunity)
     {

@@ -133,7 +133,7 @@ static int Run(string[] args)
 static int Usage()
 {
     Console.Error.WriteLine("Usage: BT.Balance worldgen --seed <uint64> --clubs <10|20|40> --export-csv <directory>");
-    Console.Error.WriteLine("       BT.Balance simulate --scenario <id|path.json> --matches <count> --seed <uint64> --output <directory> [--engine-version <V10_2|V10_8|V10_10>]");
+    Console.Error.WriteLine("       BT.Balance simulate --scenario <id|path.json> --matches <count> --seed <uint64> --output <directory> [--engine-version <V10_2|V10_8|V10_10|V10_11>]");
     return 2;
 }
 

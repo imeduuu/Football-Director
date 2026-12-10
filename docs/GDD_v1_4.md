@@ -847,6 +847,9 @@ del equipo inferior. La banda de aceptación está en la sección
 -   Tácticas, roles, familiaridad, cohesión y relaciones relevantes.
 
 -   Localía, asistencia, moral de afición y distancia de viaje.
+    \[v1.4·B\] Desde el motor V10_11 la localía actúa mediante el factor
+    de campo de la progresión (§10.5); asistencia, moral de afición y
+    distancia de viaje aún no tienen efecto en partido.
 
 -   Charla, liderazgo, árbitro, estado del terreno si se incorpora y
     reglas de sustitución.
@@ -955,6 +958,48 @@ intervalos y tanda. Los goles de tanda solo alteran su marcador separado.
 En la tanda, el turno inicial es local y los lanzadores siguen el orden del
 once de entrada, omitiendo al portero y a los expulsados; cada lanzamiento
 usa FIN/SER de quien lo ejecuta contra POR/AGI del portero rival.
+
+#### Regla calibrada de creación de tiro (motor V10_11) \[v1.4·B\]
+
+La auditoría de balance del 2026-11-30 (`artifacts/balance-audit-2026-11-30/`)
+confirmó en dos ejecuciones de 100.000 partidos que el umbral uniforme de
+V14-R no puede cumplir la sección 19: con equipos iguales la progresión
+≈ 1,00 queda en el borde inferior del umbral [0,90; 1,40], de modo que
+solo ~20% de las acciones generan tiro (≈ 1,5 goles por partido y ≈ 39%
+de empates); cualquier progresión < 0,90 (p. ej. 60 frente a 70, ratio
+0,857) no puede tirar nunca (0% de victorias del inferior con ≥ +10 OVR), y
+la pendiente lineal convierte modificadores tácticos de 3--6% en cambios
+de tiros de +29%/−93%. Desde el motor `V10_11` la decisión de tiro es:
+
+z = c · tanh(ln(progresión) / c)
+
+odds(p) = odds(p₀) · e\^(k·z),  p = odds / (1 + odds)
+
+donde p₀ es la probabilidad de tiro con progresión 1,00, k el exponente y
+c el tope suave del logaritmo. Para diferencias pequeñas z ≈ ln(progresión)
+y la regla equivale a odds × progresión\^k; para diferencias grandes z
+satura en ±c, por lo que p queda siempre en [odds·e\^(−k·c), odds·e\^(k·c)]
+expresados como probabilidad; para progresión > 0 nunca vale 0 ni 1
+(progresión 0, un atacante sin atributos, devuelve 0). Se crea tiro si una muestra
+uniforme de PCG32 es menor que p (consume exactamente un valor, como V14-R).
+La progresión se calcula como en V14-R; las tablas de presión, mentalidad
+y línea, el umbral y la variabilidad de V14-R y los parámetros nuevos
+residen en `config/params.json` (`matchSimulation.shotCreation`).
+
+Localía (§10.2): si el partido no es en campo neutral, la progresión del
+local se multiplica y la del visitante se divide por el factor de campo
+f antes de calcular p. En campo neutral f no se aplica.
+
+Valores calibrados: p₀ = 0,34; k = 3,0; c = 0,30; f = 1,075. Ejemplos
+de referencia (sin localía): progresión 1,00 → 0,340000; 1,03 (ofensiva) →
+0,360106; 1,075 → 0,389256; 70/60 → 0,440863; 60/70 → 0,251820; 80/60 →
+0,501532; 60/80 → 0,208710; 0,50 → 0,175701; 2,00 → 0,554572; 0 → 0.
+Límites: mínimo 0,173174 y máximo 0,558902.
+
+Los motores `V10_2`, `V10_8` y `V10_10` conservan exactamente V14-R para
+reproducir partidos guardados (§14.7: un cambio de hash exige subir la
+versión del motor). Los valores son de calibración inicial y siguen
+sujetos a la regla de diagnóstico de la sección 19.
 
 ### 10.6 Conversión de gol
 
@@ -1671,10 +1716,11 @@ división, temporada, localía y diferencia de OVR.
                                                   compensar solo
                                                   alterando finalización.
 
-  Victorias locales       42--48% de partidos     Auditar localía, fatiga
-                          decididos; empates      de viaje si existe y
-                          reportados aparte       sesgo de orden de
-                                                  simulación.
+  Victorias locales       42--48% del total de    Auditar localía, fatiga
+                          partidos entre equipos  de viaje si existe y
+                          iguales; empates y      sesgo de orden de
+                          derrotas reportados     simulación.
+                          aparte \[v1.4·B\]
 
   Ventaja de +10 OVR      Gana al menos 55% en    Si queda por debajo,
                           muestra neutral         revisar curva
@@ -2086,7 +2132,7 @@ versión del motor, semilla, configuración, timestamp lógico y hash del
 conjunto. No se incluyen datos personales ni rutas privadas. Los
 archivos deben poder abrirse en Excel, LibreOffice y Python.
 
-La CLI `tools/BT.Balance` permite ejecutar `simulate --scenario <id|archivo.json> --matches <N> --seed <uint64> --output <directorio> [--engine-version <V10_2|V10_8|V10_10>]`. Un ID carga `config/balance-scenarios/<id>.json`; el escenario define los dos equipos, formación, nivel uniforme de atributos, FIT, MOR y táctica colectiva. El escenario `balanced` sirve como ejemplo. Cada partido deriva y registra una subsemilla determinista de la semilla base, el ID de escenario y el índice del partido. El timestamp lógico es ese índice 1-based; no se usa el reloj del sistema.
+La CLI `tools/BT.Balance` permite ejecutar `simulate --scenario <id|archivo.json> --matches <N> --seed <uint64> --output <directorio> [--engine-version <V10_2|V10_8|V10_10|V10_11>]` (por defecto `V10_11`). Un ID carga `config/balance-scenarios/<id>.json`; el escenario define los dos equipos, formación, nivel uniforme de atributos, FIT, MOR y táctica colectiva. El escenario `balanced` sirve como ejemplo. Cada partido deriva y registra una subsemilla determinista de la semilla base, el ID de escenario y el índice del partido. El timestamp lógico es ese índice 1-based; no se usa el reloj del sistema.
 
 La salida contiene `matches.csv` (marcador, estadísticas, xG y tácticas), `events.csv` (eventos e incidencias), `player-ratings.csv` (posición, OVR y rendimiento individual) y `simulation.json` (metadatos y datos completos de los partidos). Los CSV son UTF-8 sin BOM, RFC 4180, separador coma, números invariantes, filas ordenadas y semillas hexadecimales de 64 bits (`0x` + 16 dígitos) para conservar su precisión en Excel. El JSON incluye la configuración completa y las definiciones de escenario; `configSha256` y `scenarioSha256` identifican los bytes exactos de sus archivos fuente. `datasetSha256` es SHA-256 de los bytes de los tres CSV en orden `matches.csv`, `events.csv`, `player-ratings.csv`, anteponiendo a cada archivo su nombre y LF. Las exportaciones no incorporan rutas locales ni timestamps de pared.
 

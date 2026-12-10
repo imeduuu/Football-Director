@@ -12,6 +12,53 @@ namespace BT.Core.Tests;
 
 public sealed class SimulationFormulasTests
 {
+    // GDD 10.5 (V10_11) reference values: base 0.34, exponent 3.0, log cap 0.3.
+    [Theory]
+    [InlineData(1.0, 0.340000)]
+    [InlineData(1.03, 0.360106)]
+    [InlineData(1.075, 0.389256)]
+    [InlineData(70.0 / 60.0, 0.440863)]
+    [InlineData(60.0 / 70.0, 0.251820)]
+    [InlineData(80.0 / 60.0, 0.501532)]
+    [InlineData(60.0 / 80.0, 0.208710)]
+    [InlineData(0.5, 0.175701)]
+    [InlineData(2.0, 0.554572)]
+    [InlineData(0.0, 0.0)]
+    public void ShotProbabilityMatchesGddReferenceExamples(double progression, double expected)
+    {
+        Assert.Equal(expected, SimulationFormulas.CalculateShotProbability(progression, 0.34, 3.0, 0.3), 6);
+    }
+
+    [Fact]
+    public void ShotProbabilityIsMonotonicSymmetricInOddsAndSaturatesAwayFromZeroAndOne()
+    {
+        const double baseProbability = 0.34, exponent = 3.0, cap = 0.3;
+        var baseOdds = baseProbability / (1.0 - baseProbability);
+        var minimum = baseOdds * DetMath.Exp(-exponent * cap) / (1.0 + baseOdds * DetMath.Exp(-exponent * cap));
+        var maximum = baseOdds * DetMath.Exp(exponent * cap) / (1.0 + baseOdds * DetMath.Exp(exponent * cap));
+        var previous = 0.0;
+        for (var progression = 0.01; progression <= 20.0; progression += 0.01)
+        {
+            var p = SimulationFormulas.CalculateShotProbability(progression, baseProbability, exponent, cap);
+            Assert.True(p >= previous, $"not monotonic at {progression}");
+            Assert.InRange(p, minimum - 1e-12, maximum + 1e-12);
+            var mirrored = SimulationFormulas.CalculateShotProbability(1.0 / progression, baseProbability, exponent, cap);
+            Assert.Equal(baseOdds * baseOdds, p / (1.0 - p) * (mirrored / (1.0 - mirrored)), 9);
+            previous = p;
+        }
+        Assert.True(minimum > 0.17 && maximum < 0.56);
+    }
+
+    [Fact]
+    public void ShotProbabilityRejectsInvalidArguments()
+    {
+        Assert.Throws<ArgumentOutOfRangeException>(() => SimulationFormulas.CalculateShotProbability(-0.1, 0.34, 3.0, 0.3));
+        Assert.Throws<ArgumentOutOfRangeException>(() => SimulationFormulas.CalculateShotProbability(1.0, 0.0, 3.0, 0.3));
+        Assert.Throws<ArgumentOutOfRangeException>(() => SimulationFormulas.CalculateShotProbability(1.0, 1.0, 3.0, 0.3));
+        Assert.Throws<ArgumentOutOfRangeException>(() => SimulationFormulas.CalculateShotProbability(1.0, 0.34, double.NaN, 0.3));
+        Assert.Throws<ArgumentOutOfRangeException>(() => SimulationFormulas.CalculateShotProbability(1.0, 0.34, 3.0, 0.0));
+    }
+
     [Fact]
     public void ClampAlwaysStaysWithinBoundsAndPreservesInteriorValues()
     {

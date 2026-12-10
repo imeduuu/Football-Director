@@ -176,7 +176,7 @@ internal static class BalanceSimulation
 
     private static EngineVersion ReadEngineVersion(IReadOnlyDictionary<string, string> options)
     {
-        if (!options.TryGetValue("engine-version", out var value)) return EngineVersion.V10_10;
+        if (!options.TryGetValue("engine-version", out var value)) return EngineVersion.V10_11;
         if (Enum.TryParse(value, ignoreCase: false, out EngineVersion version) &&
             Enum.IsDefined(typeof(EngineVersion), version) &&
             string.Equals(Enum.GetName(typeof(EngineVersion), version), value, StringComparison.Ordinal))
@@ -464,7 +464,7 @@ internal static class BalanceSimulation
 
     private static int Usage()
     {
-        Console.Error.WriteLine("Usage: BT.Balance simulate --scenario <id|path.json> --matches <count> --seed <uint64> --output <directory> [--engine-version <V10_2|V10_8|V10_10>]");
+        Console.Error.WriteLine("Usage: BT.Balance simulate --scenario <id|path.json> --matches <count> --seed <uint64> --output <directory> [--engine-version <V10_2|V10_8|V10_10|V10_11>]");
         return 2;
     }
 

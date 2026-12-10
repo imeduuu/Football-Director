@@ -111,7 +111,7 @@ public sealed class ParamsConfig
             EnsureRequiredProperties(root.GetProperty("matchSimulation"), "addedTimeMinutesPerGoal",
                 "addedTimeMinutesPerInjury", "addedTimeMinutesPerSubstitution", "addedTimeMinutesPerOtherEvent",
                 "maximumAddedTimeMinutesPerHalf", "fitnessIntensity", "passingStyleMultipliers",
-                "goalAttributeEffectPerPoint", "goalModifierMinimum", "goalModifierMaximum", "playerRating");
+                "goalAttributeEffectPerPoint", "goalModifierMinimum", "goalModifierMaximum", "playerRating", "shotCreation");
             matchSimulation = ParseMatchSimulation(root.GetProperty("matchSimulation"));
             var generation = root.GetProperty("attributeGeneration");
             var squad = root.GetProperty("squadGeneration");
@@ -222,7 +222,52 @@ public sealed class ParamsConfig
         return new MatchSimulationParams(addedTimePerGoal, addedTimePerInjury,
             addedTimePerSubstitution, addedTimePerOtherEvent, maximumAddedTime, fitnessIntensity,
             new ReadOnlyDictionary<PassingStyle, double>(multipliers), goalAttributeEffect,
-            goalModifierMinimum, goalModifierMaximum, ParsePlayerRating(rating));
+            goalModifierMinimum, goalModifierMaximum, ParsePlayerRating(rating),
+            ParseShotCreation(element.GetProperty("shotCreation")));
+    }
+
+    private static ShotCreationParams ParseShotCreation(JsonElement element)
+    {
+        if (element.ValueKind != JsonValueKind.Object)
+            throw new InvalidDataException("Invalid parameter configuration: shotCreation must be an object.");
+        EnsureRequiredProperties(element, "legacyThreshold", "legacyThresholdVariability", "baseShotProbability",
+            "progressionExponent", "progressionLogCap", "venueProgressionFactor", "pressingFactors", "mentalityFactors", "defensiveLineFactors");
+        double D(string name) => ReadDouble(element.GetProperty(name), name);
+        var legacyThreshold = D("legacyThreshold");
+        var legacyVariability = D("legacyThresholdVariability");
+        var baseProbability = D("baseShotProbability");
+        var exponent = D("progressionExponent");
+        var logCap = D("progressionLogCap");
+        var venueFactor = D("venueProgressionFactor");
+        if (!double.IsFinite(legacyThreshold) || legacyThreshold < 0 ||
+            !double.IsFinite(legacyVariability) || legacyVariability < 0 ||
+            !double.IsFinite(baseProbability) || baseProbability <= 0 || baseProbability >= 1 ||
+            !double.IsFinite(exponent) || exponent <= 0 ||
+            !double.IsFinite(logCap) || logCap <= 0 ||
+            !double.IsFinite(venueFactor) || venueFactor < 1)
+            throw new InvalidDataException("Invalid parameter configuration: shotCreation requires non-negative legacy threshold values, a base shot probability in (0,1), a positive progression exponent and log cap, and a venue progression factor of at least 1.");
+        return new ShotCreationParams(legacyThreshold, legacyVariability, baseProbability, exponent, logCap, venueFactor,
+            ReadFactorTable<PressingStyle>(element.GetProperty("pressingFactors"), "pressingFactors"),
+            ReadFactorTable<TacticalMentality>(element.GetProperty("mentalityFactors"), "mentalityFactors"),
+            ReadFactorTable<DefensiveLine>(element.GetProperty("defensiveLineFactors"), "defensiveLineFactors"));
+    }
+
+    private static IReadOnlyDictionary<TEnum, double> ReadFactorTable<TEnum>(JsonElement element, string name)
+        where TEnum : struct, Enum
+    {
+        if (element.ValueKind != JsonValueKind.Object)
+            throw new InvalidDataException($"Invalid parameter configuration: {name} must be an object.");
+        var factors = new Dictionary<TEnum, double>();
+        foreach (var property in element.EnumerateObject())
+        {
+            if (!property.Value.TryGetDouble(out var factor) || !double.IsFinite(factor) || factor <= 0 ||
+                !Enum.TryParse(property.Name, false, out TEnum key) || !Enum.IsDefined(typeof(TEnum), key) ||
+                !factors.TryAdd(key, factor))
+                throw new InvalidDataException($"Invalid parameter configuration: {name} entry '{property.Name}' must be a known, unique key with a finite positive value.");
+        }
+        if (factors.Count != Enum.GetValues(typeof(TEnum)).Length)
+            throw new InvalidDataException($"Invalid parameter configuration: {name} must define every value.");
+        return new ReadOnlyDictionary<TEnum, double>(factors);
     }
 
     private static PlayerRatingParams ParsePlayerRating(JsonElement e)
@@ -754,8 +799,10 @@ public sealed class MatchSimulationParams
         double addedTimeMinutesPerSubstitution, double addedTimeMinutesPerOtherEvent,
         int maximumAddedTimeMinutesPerHalf, double fitnessIntensity,
         IReadOnlyDictionary<PassingStyle, double> passingStyleMultipliers,
-        double goalAttributeEffectPerPoint, double goalModifierMinimum, double goalModifierMaximum, PlayerRatingParams playerRating)
+        double goalAttributeEffectPerPoint, double goalModifierMinimum, double goalModifierMaximum, PlayerRatingParams playerRating,
+        ShotCreationParams shotCreation)
     {
+        ShotCreation = shotCreation;
         AddedTimeMinutesPerGoal = addedTimeMinutesPerGoal;
         AddedTimeMinutesPerInjury = addedTimeMinutesPerInjury;
         AddedTimeMinutesPerSubstitution = addedTimeMinutesPerSubstitution;
@@ -781,6 +828,43 @@ public sealed class MatchSimulationParams
     public double GoalModifierMinimum { get; }
     public double GoalModifierMaximum { get; }
     public PlayerRatingParams PlayerRating { get; }
+    public ShotCreationParams ShotCreation { get; }
+}
+
+/// <summary>Shot-creation parameters for GDD 10.5 (legacy V14-R threshold and V10_11 odds model) and 10.2 venue.</summary>
+public sealed class ShotCreationParams
+{
+    internal ShotCreationParams(double legacyThreshold, double legacyThresholdVariability, double baseShotProbability,
+        double progressionExponent, double progressionLogCap, double venueProgressionFactor,
+        IReadOnlyDictionary<PressingStyle, double> pressingFactors,
+        IReadOnlyDictionary<TacticalMentality, double> mentalityFactors,
+        IReadOnlyDictionary<DefensiveLine, double> defensiveLineFactors)
+    {
+        LegacyThreshold = legacyThreshold;
+        LegacyThresholdVariability = legacyThresholdVariability;
+        BaseShotProbability = baseShotProbability;
+        ProgressionExponent = progressionExponent;
+        ProgressionLogCap = progressionLogCap;
+        VenueProgressionFactor = venueProgressionFactor;
+        PressingFactors = pressingFactors;
+        MentalityFactors = mentalityFactors;
+        DefensiveLineFactors = defensiveLineFactors;
+    }
+
+    /// <summary>Engines up to V10_10: shot if progression exceeds this threshold plus uniform variation.</summary>
+    public double LegacyThreshold { get; }
+    public double LegacyThresholdVariability { get; }
+    /// <summary>V10_11: shot probability of an action with progression 1.0.</summary>
+    public double BaseShotProbability { get; }
+    /// <summary>V10_11: shot odds scale with progression raised to this exponent.</summary>
+    public double ProgressionExponent { get; }
+    /// <summary>V10_11: soft cap c on |ln(progression)| (z = c·tanh(ln(progression)/c)).</summary>
+    public double ProgressionLogCap { get; }
+    /// <summary>V10_11, non-neutral venue: home progression is multiplied and away progression divided by this factor.</summary>
+    public double VenueProgressionFactor { get; }
+    public IReadOnlyDictionary<PressingStyle, double> PressingFactors { get; }
+    public IReadOnlyDictionary<TacticalMentality, double> MentalityFactors { get; }
+    public IReadOnlyDictionary<DefensiveLine, double> DefensiveLineFactors { get; }
 }
 
 public sealed class PlayerRatingParams

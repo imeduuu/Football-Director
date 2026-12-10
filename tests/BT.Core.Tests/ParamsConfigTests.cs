@@ -5,6 +5,7 @@ using System.Text.Json;
 using System.Text.Json.Nodes;
 using BT.Core;
 using BT.Core.Domain;
+using BT.Core.Sim;
 using Xunit;
 using PlayerAttribute = BT.Core.Domain.Attribute;
 
@@ -142,6 +143,55 @@ public sealed class ParamsConfigTests
         var invalidAddedTime = JsonNode.Parse(File.ReadAllText(ParamsPath))!;
         invalidAddedTime["matchSimulation"]!["maximumAddedTimeMinutesPerHalf"] = 31;
         Assert.Throws<InvalidDataException>(() => ParamsConfig.LoadJson(invalidAddedTime.ToJsonString()));
+    }
+
+    [Fact]
+    public void LoadsShotCreationParametersFromConfiguration()
+    {
+        var shot = ParamsConfig.Load(ParamsPath).MatchSimulation.ShotCreation;
+        Assert.Equal(1.15, shot.LegacyThreshold);
+        Assert.Equal(0.25, shot.LegacyThresholdVariability);
+        Assert.Equal(0.34, shot.BaseShotProbability);
+        Assert.Equal(3.0, shot.ProgressionExponent);
+        Assert.Equal(0.3, shot.ProgressionLogCap);
+        Assert.Equal(1.075, shot.VenueProgressionFactor);
+        Assert.Equal(1.06, shot.PressingFactors[PressingStyle.High]);
+        Assert.Equal(1.03, shot.MentalityFactors[TacticalMentality.Attacking]);
+        Assert.Equal(1.04, shot.DefensiveLineFactors[DefensiveLine.High]);
+    }
+
+    [Theory]
+    [InlineData("baseShotProbability", 1.0)]
+    [InlineData("baseShotProbability", 0.0)]
+    [InlineData("progressionExponent", 0.0)]
+    [InlineData("progressionLogCap", 0.0)]
+    [InlineData("venueProgressionFactor", 0.99)]
+    [InlineData("legacyThreshold", -0.1)]
+    public void RejectsInvalidShotCreationValues(string property, double value)
+    {
+        var node = JsonNode.Parse(File.ReadAllText(ParamsPath))!;
+        node["matchSimulation"]!["shotCreation"]![property] = value;
+        Assert.Throws<InvalidDataException>(() => ParamsConfig.LoadJson(node.ToJsonString()));
+    }
+
+    [Fact]
+    public void RejectsMissingShotCreationOrIncompleteFactorTables()
+    {
+        var missing = JsonNode.Parse(File.ReadAllText(ParamsPath))!;
+        missing["matchSimulation"]!.AsObject().Remove("shotCreation");
+        Assert.Throws<InvalidDataException>(() => ParamsConfig.LoadJson(missing.ToJsonString()));
+
+        var incomplete = JsonNode.Parse(File.ReadAllText(ParamsPath))!;
+        incomplete["matchSimulation"]!["shotCreation"]!["mentalityFactors"]!.AsObject().Remove("Overload");
+        Assert.Throws<InvalidDataException>(() => ParamsConfig.LoadJson(incomplete.ToJsonString()));
+
+        var unknown = JsonNode.Parse(File.ReadAllText(ParamsPath))!;
+        unknown["matchSimulation"]!["shotCreation"]!["pressingFactors"]!["Unknown"] = 1.0;
+        Assert.Throws<InvalidDataException>(() => ParamsConfig.LoadJson(unknown.ToJsonString()));
+
+        var nonPositive = JsonNode.Parse(File.ReadAllText(ParamsPath))!;
+        nonPositive["matchSimulation"]!["shotCreation"]!["defensiveLineFactors"]!["Deep"] = 0.0;
+        Assert.Throws<InvalidDataException>(() => ParamsConfig.LoadJson(nonPositive.ToJsonString()));
     }
 
     [Fact]
