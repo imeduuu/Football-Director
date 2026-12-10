@@ -5,6 +5,8 @@ using System.Linq;
 namespace BT.Core.Sim;
 
 /// <summary>Validates a match selection against the registered roster without creating players.</summary>
+/// <remarks>Goalkeeper rules count <see cref="MatchPlayerInput.Position"/>, the position the player occupies in
+/// the match, so a natural goalkeeper placed in an outfield slot is not a second starting goalkeeper.</remarks>
 public static class MatchSelectionValidator
 {
     public static IReadOnlyList<string> Validate(IReadOnlyList<MatchPlayerInput> registeredPlayers,
@@ -12,14 +14,26 @@ public static class MatchSelectionValidator
         BT.Core.CompetitionRulesConfig competitionRules)
     {
         if (competitionRules is null) throw new ArgumentNullException(nameof(competitionRules));
-        return Validate(registeredPlayers, starterIds, substituteIds,
+        var scope = competitionRules.Quotas.AppliesTo;
+        if (!BT.Core.RegistrationQuotas.IsKnownScope(scope))
+            throw new ArgumentException($"Unknown quota scope '{scope}'.", nameof(competitionRules));
+        return ValidateCore(registeredPlayers, starterIds, substituteIds,
             competitionRules.Quotas.MaximumExtraCommunityRegistered,
-            competitionRules.Quotas.MaximumExtraCommunityStarters);
+            competitionRules.Quotas.MaximumExtraCommunityStarters,
+            checkRegisteredSquad: scope != BT.Core.RegistrationQuotas.MatchdaySquadScope,
+            checkMatchdaySquad: scope != BT.Core.RegistrationQuotas.RegisteredSquadScope);
     }
 
     public static IReadOnlyList<string> Validate(IReadOnlyList<MatchPlayerInput> registeredPlayers,
         IReadOnlyList<string> starterIds, IReadOnlyList<string> substituteIds,
-        int maximumExtraCommunityRegistered = 5, int maximumExtraCommunityStarters = 3)
+        int maximumExtraCommunityRegistered = 5, int maximumExtraCommunityStarters = 3) =>
+        ValidateCore(registeredPlayers, starterIds, substituteIds, maximumExtraCommunityRegistered,
+            maximumExtraCommunityStarters, checkRegisteredSquad: true, checkMatchdaySquad: false);
+
+    private static IReadOnlyList<string> ValidateCore(IReadOnlyList<MatchPlayerInput> registeredPlayers,
+        IReadOnlyList<string> starterIds, IReadOnlyList<string> substituteIds,
+        int maximumExtraCommunityRegistered, int maximumExtraCommunityStarters,
+        bool checkRegisteredSquad, bool checkMatchdaySquad)
     {
         if (registeredPlayers is null) throw new ArgumentNullException(nameof(registeredPlayers));
         if (starterIds is null) throw new ArgumentNullException(nameof(starterIds));
@@ -47,8 +61,10 @@ public static class MatchSelectionValidator
         if (registeredPlayers.Any(player => player.ShirtNumber is null or < 1 or > 99))
             issues.Add("Every registered player must have a shirt number from 1 to 99.");
         if (shirtNumbers.Any()) issues.Add("Shirt numbers must be unique within the registered roster.");
-        if (registeredPlayers.Count(player => player.IsExtraCommunity) > maximumExtraCommunityRegistered)
+        if (checkRegisteredSquad && registeredPlayers.Count(player => player.IsExtraCommunity) > maximumExtraCommunityRegistered)
             issues.Add("Registered roster exceeds the configured extra-community player quota.");
+        if (checkMatchdaySquad && selected.Distinct().Count(player => player.IsExtraCommunity) > maximumExtraCommunityRegistered)
+            issues.Add("Match selection exceeds the configured extra-community player quota.");
         if (selected.Any(player => player.IsInjured || player.IsSuspended))
             issues.Add("Injured or suspended players cannot be selected.");
         if (selected.Count(player => player.IsExtraCommunity && starterIds.Contains(player.PlayerId, StringComparer.Ordinal)) > maximumExtraCommunityStarters)

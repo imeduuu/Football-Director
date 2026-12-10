@@ -44,6 +44,7 @@ public sealed class CompetitionRulesConfig
         var q = reg.GetProperty("quotas"); var quotas = new RegistrationQuotas(ReadInt(q, "seniorMaximum"), ReadInt(q, "eligibleYouthOutsideQuota"), RequiredString(q, "appliesTo"),
             q.TryGetProperty("maximumExtraCommunityRegistered", out var registeredExtra) ? registeredExtra.GetInt32() : 5,
             q.TryGetProperty("maximumExtraCommunityStarters", out var startingExtra) ? startingExtra.GetInt32() : 3);
+        if (!RegistrationQuotas.IsKnownScope(quotas.AppliesTo)) throw new InvalidDataException($"Unknown quota scope '{quotas.AppliesTo}'.");
         if (quotas.SeniorMaximum < 0 || quotas.EligibleYouthOutsideQuota < 0 || quotas.MaximumExtraCommunityRegistered < 0 || quotas.MaximumExtraCommunityStarters < 0) throw new InvalidDataException("Quotas cannot be negative.");
         var d = root.GetProperty("discipline"); var yellow = d.GetProperty("yellowAccumulation"); var red = d.GetProperty("directRed");
         var discipline = new DisciplineRules(ReadInt(yellow, "threshold"), ReadInt(yellow, "suspensionMatches"), ReadInt(red, "minimumMatches"), ReadInt(red, "additionalMatches"), RequiredString(d, "yellowScope"), RequiredString(d, "redService"), RequiredString(d, "processingOrder"),
@@ -59,5 +60,19 @@ public sealed class CompetitionRulesConfig
 public sealed class PointsRules { public PointsRules(int win, int draw, int loss) { Win = win; Draw = draw; Loss = loss; } public int Win { get; } public int Draw { get; } public int Loss { get; } }
 public sealed class PromotionRules { public PromotionRules(int promotedDirect, int relegatedDirect, int playoffPlaces) { PromotedDirect = promotedDirect; RelegatedDirect = relegatedDirect; PlayoffPlaces = playoffPlaces; } public int PromotedDirect { get; } public int RelegatedDirect { get; } public int PlayoffPlaces { get; } }
 public sealed class RegistrationWindow { public RegistrationWindow(string name, string start, string end) { Name = name; Start = start; End = end; } public string Name { get; } public string Start { get; } public string End { get; } }
-public sealed class RegistrationQuotas { public RegistrationQuotas(int seniorMaximum, int eligibleYouthOutsideQuota, string appliesTo, int maximumExtraCommunityRegistered = 5, int maximumExtraCommunityStarters = 3) { SeniorMaximum = seniorMaximum; EligibleYouthOutsideQuota = eligibleYouthOutsideQuota; AppliesTo = appliesTo; MaximumExtraCommunityRegistered = maximumExtraCommunityRegistered; MaximumExtraCommunityStarters = maximumExtraCommunityStarters; } public int SeniorMaximum { get; } public int EligibleYouthOutsideQuota { get; } public string AppliesTo { get; } public int MaximumExtraCommunityRegistered { get; } public int MaximumExtraCommunityStarters { get; } }
+/// <summary>Registration quotas. AppliesTo scopes the extra-community quota: the registered squad, the matchday squad or both (GDD 25).</summary>
+public sealed class RegistrationQuotas
+{
+    public const string RegisteredSquadScope = "registeredSquad";
+    public const string MatchdaySquadScope = "matchdaySquad";
+    public const string RegisteredAndMatchdaySquadScope = "registeredAndMatchdaySquad";
+    public static bool IsKnownScope(string? scope) =>
+        scope is RegisteredSquadScope or MatchdaySquadScope or RegisteredAndMatchdaySquadScope;
+    public RegistrationQuotas(int seniorMaximum, int eligibleYouthOutsideQuota, string appliesTo, int maximumExtraCommunityRegistered = 5, int maximumExtraCommunityStarters = 3) { SeniorMaximum = seniorMaximum; EligibleYouthOutsideQuota = eligibleYouthOutsideQuota; AppliesTo = appliesTo; MaximumExtraCommunityRegistered = maximumExtraCommunityRegistered; MaximumExtraCommunityStarters = maximumExtraCommunityStarters; }
+    public int SeniorMaximum { get; }
+    public int EligibleYouthOutsideQuota { get; }
+    public string AppliesTo { get; }
+    public int MaximumExtraCommunityRegistered { get; }
+    public int MaximumExtraCommunityStarters { get; }
+}
 public sealed class DisciplineRules { public DisciplineRules(int yellowThreshold, int yellowSuspensionMatches, int directRedMinimum, int directRedAdditional, string yellowScope, string redService, string processingOrder, string accumulationGroupId = "league", string leagueTransferCompetitionId = "league") { YellowThreshold = yellowThreshold; YellowSuspensionMatches = yellowSuspensionMatches; DirectRedMinimum = directRedMinimum; DirectRedAdditional = directRedAdditional; YellowScope = yellowScope; RedService = redService; ProcessingOrder = processingOrder; AccumulationGroupId = accumulationGroupId; LeagueTransferCompetitionId = leagueTransferCompetitionId; } public int YellowThreshold { get; } public int YellowSuspensionMatches { get; } public int DirectRedMinimum { get; } public int DirectRedAdditional { get; } public string YellowScope { get; } public string RedService { get; } public string ProcessingOrder { get; } public string AccumulationGroupId { get; } public string LeagueTransferCompetitionId { get; } }

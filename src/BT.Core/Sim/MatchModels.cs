@@ -100,6 +100,7 @@ public sealed class MatchPlayerInput
     }
 
     public string PlayerId { get; }
+    /// <summary>Position the player occupies in this match (the lineup slot for a starter), not the natural position.</summary>
     public Position Position { get; }
     public IReadOnlyDictionary<PlayerAttribute, int> EffectiveAttributes { get; }
     public int Fitness { get; }

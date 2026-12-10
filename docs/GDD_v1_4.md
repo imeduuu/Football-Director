@@ -490,9 +490,15 @@ el control de talento excepcional de la sección 20.3. \### 6. Gestión
 deportiva, táctica y entrenamiento \### 6.1 Convocatoria
 
 La convocatoria estándar contiene 18 jugadores: 11 titulares y 7
-suplentes. Debe incluir al menos un portero titular y uno suplente.
+suplentes. Debe incluir exactamente un portero en el puesto de portero
+(un portero natural puede ocupar un puesto de campo como último recurso)
+y un portero suplente cuando la convocatoria está completa (18
+jugadores); una convocatoria incompleta (§25) no exige portero suplente.
 Máximo de 5 extracomunitarios inscritos y 3 simultáneos en el once,
-sujeto a reglas configurables por competición. Dorsales 1--99 manuales o
+sujeto a reglas configurables por competición; el paquete de
+competición indica si el cupo de inscritos se aplica a la plantilla
+inscrita, a la convocatoria o a ambas (§25), y el límite de 3 en el
+once se aplica siempre. Dorsales 1--99 manuales o
 autoasignados. Si una expulsión o lesión deja una posición sin
 reemplazo, el motor debe aplicar una solución de contingencia: reubicar
 jugador compatible, permitir jugar con menos futbolistas o dejar vacante
