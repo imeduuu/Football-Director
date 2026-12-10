@@ -64,9 +64,6 @@ public sealed class PendingInvariantsTests
     [Fact(Skip = "Stage 8 — Transfer market and player valuation")]
     public void MarketValueIsNonnegativeMonotoneInOvrAndExpiredContractsHaveZeroFee() => throw new System.NotImplementedException();
 
-    [Fact(Skip = "Stage 23 — National cup competition")]
-    public void FortyTeamCupHasThirtyNineMatchesSixRoundsAndOneChampion() => throw new System.NotImplementedException();
-
     [Fact(Skip = "Stage 5 — Regen generation and potential")]
     public void RegenOvrAndPotentialStayWithinGddBounds() => throw new System.NotImplementedException();
 

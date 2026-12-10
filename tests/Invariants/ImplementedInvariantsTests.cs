@@ -3,8 +3,10 @@ using System.IO;
 using BT.Core;
 using System.Linq;
 using BT.Core.Collections;
+using BT.Core.Competition;
 using BT.Core.Rng;
 using BT.Core.Sim;
+using BT.Tests.Shared;
 using Xunit;
 
 namespace BT.Invariants;
@@ -100,5 +102,22 @@ public sealed class ImplementedInvariantsTests
             RandomDistributions.FisherYates(ref rng, input);
             Assert.Equal(expected, input.OrderBy(x => x));
         }
+    }
+
+    [Fact]
+    public void FortyTeamCupHasThirtyNineMatchesSixRoundsAndOneChampion()
+    {
+        // GDD 23.2: 40 entrants, preliminary round of 16, then 32 down to the final; knockouts never end tied.
+        var cup = NationalCupSimulation.Run(EngineVersion.V10_12);
+
+        Assert.Equal(39, cup.PlayedMatchIds.Count);
+        Assert.Equal(39, cup.PlayedMatchIds.Distinct(StringComparer.Ordinal).Count());
+        Assert.Equal(new[]
+        {
+            CupRoundKind.Preliminary, CupRoundKind.RoundOf32, CupRoundKind.RoundOf16,
+            CupRoundKind.QuarterFinal, CupRoundKind.SemiFinal, CupRoundKind.Final
+        }, cup.Rounds);
+        var champion = Assert.Single(cup.Survivors);
+        Assert.Contains(champion, NationalCupSimulation.FortyClubs().Select(c => c.ClubId));
     }
 }

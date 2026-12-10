@@ -1,7 +1,14 @@
 using System;
+using System.Collections.Generic;
+using System.IO;
 using System.Linq;
 using BT.Core.Competition;
+using BT.Core.Domain;
+using BT.Core.Rng;
+using BT.Core.Sim;
+using BT.Tests.Shared;
 using Xunit;
+using PlayerAttribute = BT.Core.Domain.Attribute;
 
 namespace BT.Core.Tests;
 
@@ -63,9 +70,20 @@ public sealed class NationalCupTests
         Assert.Throws<ArgumentException>(() => NationalCup.WednesdayOfWeek(anchor.AddDays(1), 9));
     }
 
-    private static CupClub[] Clubs() => Enumerable.Range(1, 40)
-        .Select(i => i <= 20
-            ? new CupClub($"F{i:D2}", 1, i, 100 - i)
-            : new CupClub($"S{i - 20:D2}", 2, i - 20, i - 20))
-        .ToArray();
+    [Theory]
+    [InlineData(EngineVersion.V10_11)]
+    [InlineData(EngineVersion.V10_12)]
+    public void FullFortyTeamCupPlaysThirtyNineKnockoutMatchesAndProducesOneChampion(EngineVersion version)
+    {
+        // The rounds are orchestrated by the shared test helper (no production orchestration exists yet).
+        var cup = NationalCupSimulation.Run(version);
+
+        Assert.Equal(39, cup.PlayedMatchIds.Count);
+        Assert.Equal(39, cup.PlayedMatchIds.Distinct(StringComparer.Ordinal).Count());
+        Assert.Single(cup.Survivors);
+        Assert.True(cup.ExtraTimeMatches > 0, "The cup must exercise extra time, otherwise it does not cover E05-11.");
+        Assert.True(cup.Shootouts > 0, "The cup must exercise at least one penalty shootout.");
+    }
+
+    private static CupClub[] Clubs() => NationalCupSimulation.FortyClubs();
 }

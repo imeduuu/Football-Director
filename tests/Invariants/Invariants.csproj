@@ -17,5 +17,7 @@
   </ItemGroup>
   <ItemGroup>
     <None Include="..\..\config\params.json" Link="config\params.json" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="..\..\config\formations.json" Link="config\formations.json" CopyToOutputDirectory="PreserveNewest" />
+    <Compile Include="..\Shared\NationalCupSimulation.cs" Link="Shared\NationalCupSimulation.cs" />
   </ItemGroup>
 </Project>
