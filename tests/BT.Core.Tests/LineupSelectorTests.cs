@@ -440,6 +440,27 @@ public sealed class LineupSelectorTests
         Assert.Throws<ArgumentNullException>(() => LineupSelector.EmergencyGoalkeeperRating(player, 70, null!, out _));
     }
 
+    [Fact]
+    public void AttributeOverloadOfEmergencyGoalkeeperRatingMatchesThePlayerOverload()
+    {
+        // E05-09: the in-match selection reuses the E06-05 formula on effective attributes (same GDD 25 example values).
+        var weights = new EmergencyGoalkeeperWeights(0.60, 0.40, 0.80);
+        var player = Make("p", new[] { Position.CentralMidfielder },
+            overrides: new() { [PlayerAttribute.Goalkeeping] = 40, [PlayerAttribute.Positioning] = 70 }).Player;
+
+        Assert.Equal(29, LineupSelector.EmergencyGoalkeeperRating(40, 70, 70, weights, out var unpenalized));
+        Assert.Equal(36, unpenalized);
+        Assert.Equal(42, LineupSelector.EmergencyGoalkeeperRating(40, 70, 100, weights, out unpenalized));
+        Assert.Equal(52, unpenalized);
+        foreach (var familiarity in new[] { 70, 85, 100 })
+        {
+            Assert.Equal(LineupSelector.EmergencyGoalkeeperRating(player, familiarity, weights, out var expectedUnpenalized),
+                LineupSelector.EmergencyGoalkeeperRating(40, 70, familiarity, weights, out var actualUnpenalized));
+            Assert.Equal(expectedUnpenalized, actualUnpenalized);
+        }
+        Assert.Throws<ArgumentNullException>(() => LineupSelector.EmergencyGoalkeeperRating(40, 70, 70, null!, out _));
+    }
+
     [Theory]
     [InlineData(-0.1, 1.1, 0.8)]
     [InlineData(1.1, -0.1, 0.8)]

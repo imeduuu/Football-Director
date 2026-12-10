@@ -104,6 +104,38 @@ public sealed class MatchModelsTests
     }
 
     [Fact]
+    public void ReactiveSubstitutionMayOmitTheRuleIndexButFailedSubstitutionsStillRequireIt()
+    {
+        var reactive = new MatchEvent(30, MatchEventType.Substitution, "home", "home-1", "home-12");
+        Assert.Null(reactive.RuleIndex);
+        Assert.Equal(0, new MatchEvent(30, MatchEventType.Substitution, "home", "home-1", "home-12", ruleIndex: 0).RuleIndex);
+        Assert.Throws<ArgumentOutOfRangeException>(() =>
+            new MatchEvent(30, MatchEventType.Substitution, "home", "home-1", "home-12", ruleIndex: -1));
+        Assert.Throws<ArgumentOutOfRangeException>(() => new MatchEvent(60, MatchEventType.SubstitutionFailed, "home",
+            failureReason: AutomaticSubstitutionFailureReason.NoAvailableSubstitute));
+        Assert.Throws<ArgumentException>(() => new MatchEvent(30, MatchEventType.Goal, "home", "home-1", ruleIndex: 0));
+    }
+
+    [Fact]
+    public void EmergencyGoalkeeperEventRequiresThePlayerAndDerivesTheReportAlert()
+    {
+        Assert.Throws<ArgumentException>(() => new MatchEvent(30, MatchEventType.EmergencyGoalkeeper, "home"));
+        var emergency = new MatchEvent(30, MatchEventType.EmergencyGoalkeeper, "home", "home-4", "home-0");
+
+        var report = new MatchReport(new MatchScore(0, 0), Array.Empty<MatchScorer>(), new[] { emergency },
+            CreateTeamReport(), CreateTeamReport());
+
+        var alert = Assert.Single(report.Alerts);
+        Assert.Equal("lineup.alerts.emergency_goalkeeper", alert.Key);
+        Assert.Equal("home", alert.Variables["team"]);
+        Assert.Equal("home-4", alert.Variables["player"]);
+        Assert.Equal(30, alert.Variables["minute"]);
+        Assert.Equal(3, report.ExplanatoryFactors.Count);
+        Assert.Empty(new MatchReport(new MatchScore(0, 0), Array.Empty<MatchScorer>(), Array.Empty<MatchEvent>(),
+            CreateTeamReport(), CreateTeamReport()).Alerts);
+    }
+
+    [Fact]
     public void HeadlessResultRetainsTheCompleteReportForIdenticalPersistenceEffects()
     {
         var report = new MatchReport(new MatchScore(1, 0),

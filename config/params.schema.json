@@ -162,7 +162,7 @@
     },
     "matchSimulation": {
       "type": "object", "additionalProperties": false,
-      "required": ["addedTimeMinutesPerGoal", "addedTimeMinutesPerInjury", "addedTimeMinutesPerSubstitution", "addedTimeMinutesPerOtherEvent", "maximumAddedTimeMinutesPerHalf", "fitnessIntensity", "passingStyleMultipliers", "goalAttributeEffectPerPoint", "goalModifierMinimum", "goalModifierMaximum", "playerRating", "shotCreation", "expectedGoals", "shotResolution", "widthFactors", "tacticalTension"],
+      "required": ["addedTimeMinutesPerGoal", "addedTimeMinutesPerInjury", "addedTimeMinutesPerSubstitution", "addedTimeMinutesPerOtherEvent", "maximumAddedTimeMinutesPerHalf", "fitnessIntensity", "emergencyGoalkeeperSaveFactor", "passingStyleMultipliers", "goalAttributeEffectPerPoint", "goalModifierMinimum", "goalModifierMaximum", "playerRating", "shotCreation", "expectedGoals", "shotResolution", "widthFactors", "tacticalTension"],
       "properties": {
         "addedTimeMinutesPerGoal": { "type": "number", "minimum": 0 },
         "addedTimeMinutesPerInjury": { "type": "number", "minimum": 0 },
@@ -170,6 +170,7 @@
         "addedTimeMinutesPerOtherEvent": { "type": "number", "minimum": 0 },
         "maximumAddedTimeMinutesPerHalf": { "type": "integer", "minimum": 0, "maximum": 15 },
         "fitnessIntensity": { "type": "number", "minimum": 0 },
+        "emergencyGoalkeeperSaveFactor": { "type": "number", "exclusiveMinimum": 0, "maximum": 1 },
         "goalAttributeEffectPerPoint": { "type": "number", "minimum": 0 },
         "goalModifierMinimum": { "type": "number", "minimum": 0 },
         "goalModifierMaximum": { "type": "number", "minimum": 0 },

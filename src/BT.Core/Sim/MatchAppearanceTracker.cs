@@ -22,14 +22,16 @@ internal sealed class MatchAppearanceTracker
         }
     }
 
-    public void Advance(MatchTeamInput home, MatchTeamInput away, IReadOnlyList<MatchEvent> events, int elapsedMinutes)
+    /// <param name="isDeparted">Optional (V10_12): players who left the pitch without being replaced accrue no minutes.</param>
+    public void Advance(MatchTeamInput home, MatchTeamInput away, IReadOnlyList<MatchEvent> events, int elapsedMinutes,
+        Func<string, bool>? isDeparted = null)
     {
         if (elapsedMinutes < 0) throw new ArgumentOutOfRangeException(nameof(elapsedMinutes));
         _durationMinutes += elapsedMinutes;
         var dismissed = new HashSet<string>(events.Where(e => e.Type == MatchEventType.RedCard).Select(e => e.PlayerId!), StringComparer.Ordinal);
         foreach (var player in home.Starters.Concat(away.Starters))
         {
-            if (dismissed.Contains(player.PlayerId)) continue;
+            if (dismissed.Contains(player.PlayerId) || isDeparted is not null && isDeparted(player.PlayerId)) continue;
             _minutes[player.PlayerId] = _minutes.GetValueOrDefault(player.PlayerId) + elapsedMinutes;
         }
     }

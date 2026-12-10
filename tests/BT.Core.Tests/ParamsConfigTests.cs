@@ -115,6 +115,35 @@ public sealed class ParamsConfigTests
     }
 
     [Fact]
+    public void LoadsProductionEmergencyGoalkeeperSaveFactor()
+    {
+        Assert.Equal(0.80, ParamsConfig.Load(ParamsPath).MatchSimulation.EmergencyGoalkeeperSaveFactor);
+    }
+
+    [Theory]
+    [InlineData(0.0)]
+    [InlineData(-0.1)]
+    [InlineData(1.01)]
+    public void RejectsInvalidEmergencyGoalkeeperSaveFactor(double factor)
+    {
+        var node = JsonNode.Parse(File.ReadAllText(ParamsPath))!;
+        node["matchSimulation"]!["emergencyGoalkeeperSaveFactor"] = factor;
+        Assert.Throws<InvalidDataException>(() => ParamsConfig.LoadJson(node.ToJsonString()));
+    }
+
+    [Fact]
+    public void AcceptsTheUpperBoundAndRequiresTheEmergencyGoalkeeperSaveFactor()
+    {
+        var node = JsonNode.Parse(File.ReadAllText(ParamsPath))!;
+        node["matchSimulation"]!["emergencyGoalkeeperSaveFactor"] = 1.0;
+        Assert.Equal(1.0, ParamsConfig.LoadJson(node.ToJsonString()).MatchSimulation.EmergencyGoalkeeperSaveFactor);
+
+        var missing = JsonNode.Parse(File.ReadAllText(ParamsPath))!;
+        missing["matchSimulation"]!.AsObject().Remove("emergencyGoalkeeperSaveFactor");
+        Assert.Throws<InvalidDataException>(() => ParamsConfig.LoadJson(missing.ToJsonString()));
+    }
+
+    [Fact]
     public void RejectsMissingOrUnknownEmergencyGoalkeeperProperties()
     {
         var missing = JsonNode.Parse(File.ReadAllText(ParamsPath))!;

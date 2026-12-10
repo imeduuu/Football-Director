@@ -615,7 +615,11 @@ Hasta tres reglas prepartido en el MVP, ampliables según reglamento.
 Ejemplos: minuto 65, sustituir FIT \< 60 por suplente de misma posición;
 minuto 70, si voy perdiendo, retirar un MCD e introducir un DC. Las
 reglas se evalúan en orden, validando elegibilidad, disponibilidad,
-lesiones, expulsiones y límite reglamentario.
+lesiones, expulsiones y límite reglamentario. \[E05-09\] Desde el motor
+`V10_12` existen además contingencias reactivas (§10.9) que no son reglas:
+la expulsión o lesión de un jugador durante el partido se resuelve en el
+momento en que ocurre. Los cambios reactivos y los de las reglas comparten
+el mismo límite de sustituciones.
 
 ### 6.8 Entrenamiento
 
@@ -1047,6 +1051,34 @@ Las reglas se evalúan desde el minuto 60 o el minuto configurado. El
 motor valida suplentes disponibles, expulsiones, lesiones, posición y
 reglamento. Si una regla no puede ejecutarse, se registra la razón y se
 continúa sin cambio.
+
+\[E05-09\] Contingencias reactivas (motor `V10_12`; versiones anteriores
+sin cambios). Tras cada intervalo, antes de evaluar las reglas, el motor
+resuelve las tarjetas rojas y lesiones nuevas de cada equipo:
+
+- Jugador de campo expulsado: se queda fuera; el equipo juega con uno menos
+  (nunca se sustituye).
+- Jugador de campo lesionado: si quedan cambios y hay suplente de campo, lo
+  sustituye (misma posición si existe; si no, el primer suplente de campo);
+  si no, abandona el campo y el equipo juega con uno menos.
+- Portero expulsado: el equipo queda siempre con 10. Si hay portero suplente y
+  quedan cambios, sale un jugador de campo (el más adelantado) y entra el
+  portero suplente. Si no, un jugador que ya está en el campo pasa a portero:
+  `EmergencyGoalkeeperId` si está en el campo; si no, el mejor según la fórmula
+  de portero de emergencia de §25.
+- Portero lesionado: con portero suplente y cambios, cambio normal. Con cambios
+  pero sin portero suplente, un jugador de campo pasa a portero
+  (`EmergencyGoalkeeperId` si está en el banquillo o en el campo; si no, el mejor
+  según la fórmula) y el hueco se cubre con un suplente. Sin cambios, un jugador
+  del campo pasa a portero y el equipo queda con 10.
+- El portero de emergencia pasa a ocupar el puesto de portero (el equipo sigue
+  teniendo exactamente un portero). En las paradas usa sus atributos de portero
+  (POR y AGI) multiplicados por `matchSimulation.emergencyGoalkeeperSaveFactor`
+  (provisional, 0,80). Se registra un evento `EmergencyGoalkeeper` en el
+  `MatchReport` y una alerta con la clave `lineup.alerts.emergency_goalkeeper`.
+  El OVR no se modifica. Un portero expulsado deja de hacer paradas.
+- Fuera de alcance: que el motor expulse o lesione porteros (hoy solo ocurre
+  con incidentes inyectados en pruebas).
 
 ### 10.10 MatchReport y rating
 
@@ -2106,7 +2138,12 @@ Elegir fuentes con soporte de tildes, ñ, diéresis, símbolos y alfabetos
 futuros; validar fallback tipográfico. \### 25. Estados límite, cupos y
 cantera - Sin portero disponible: el sistema propone el jugador de campo
 con mejor combinación de POR, posicionamiento y familiaridad como
-portero de emergencia; muestra alerta y penalización explícita. Si no
+portero de emergencia; muestra alerta y penalización explícita.
+\[E05-09\] Durante el partido (motor `V10_12`) la misma fórmula elige entre
+los jugadores que están en el campo (familiaridad = mínimo configurado, atributos
+efectivos) y la penalización se aplica a las paradas con
+`matchSimulation.emergencyGoalkeeperSaveFactor` (§10.9); la selección
+prepartido no cambia. Si no
 existe ningún jugador elegible, el partido no se simula y se aplica la
 resolución administrativa configurada por competición. - Convocatoria
 incompleta: permitir convocatoria menor al máximo; no inventar
@@ -2138,7 +2175,7 @@ versión del motor, semilla, configuración, timestamp lógico y hash del
 conjunto. No se incluyen datos personales ni rutas privadas. Los
 archivos deben poder abrirse en Excel, LibreOffice y Python.
 
-La CLI `tools/BT.Balance` permite ejecutar `simulate --scenario <id|archivo.json> --matches <N> --seed <uint64> --output <directorio> [--engine-version <V10_2|V10_8|V10_10|V10_11>]` (por defecto `V10_11`). Un ID carga `config/balance-scenarios/<id>.json`; el escenario define los dos equipos, formación, nivel uniforme de atributos, FIT, MOR y táctica colectiva. El escenario `balanced` sirve como ejemplo. Cada partido deriva y registra una subsemilla determinista de la semilla base, el ID de escenario y el índice del partido. El timestamp lógico es ese índice 1-based; no se usa el reloj del sistema.
+La CLI `tools/BT.Balance` permite ejecutar `simulate --scenario <id|archivo.json> --matches <N> --seed <uint64> --output <directorio> [--engine-version <V10_2|V10_8|V10_10|V10_11|V10_12>]` (por defecto `V10_12`). Un ID carga `config/balance-scenarios/<id>.json`; el escenario define los dos equipos, formación, nivel uniforme de atributos, FIT, MOR y táctica colectiva. El escenario `balanced` sirve como ejemplo. Cada partido deriva y registra una subsemilla determinista de la semilla base, el ID de escenario y el índice del partido. El timestamp lógico es ese índice 1-based; no se usa el reloj del sistema.
 
 La salida contiene `matches.csv` (marcador, estadísticas, xG y tácticas), `events.csv` (eventos e incidencias), `player-ratings.csv` (posición, OVR y rendimiento individual) y `simulation.json` (metadatos y datos completos de los partidos). Los CSV son UTF-8 sin BOM, RFC 4180, separador coma, números invariantes, filas ordenadas y semillas hexadecimales de 64 bits (`0x` + 16 dígitos) para conservar su precisión en Excel. El JSON incluye la configuración completa y las definiciones de escenario; `configSha256` y `scenarioSha256` identifican los bytes exactos de sus archivos fuente. `datasetSha256` es SHA-256 de los bytes de los tres CSV en orden `matches.csv`, `events.csv`, `player-ratings.csv`, anteponiendo a cada archivo su nombre y LF. Las exportaciones no incorporan rutas locales ni timestamps de pared.
 

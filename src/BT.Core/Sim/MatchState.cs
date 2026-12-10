@@ -139,6 +139,7 @@ public sealed class MatchState
             case MatchEventType.ClearChance:
             case MatchEventType.TackleWon:
             case MatchEventType.InterceptionWon:
+            case MatchEventType.EmergencyGoalkeeper:
                 break;
             default:
                 _periodOtherEvents++;

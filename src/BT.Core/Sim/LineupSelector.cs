@@ -77,9 +77,16 @@ public sealed class LineupSelector
     internal static int EmergencyGoalkeeperRating(Player player, int familiarity, EmergencyGoalkeeperWeights weights, out int unpenalized)
     {
         if (player is null) throw new ArgumentNullException(nameof(player));
+        return EmergencyGoalkeeperRating(player.VisibleAttributes[PlayerAttribute.Goalkeeping],
+            player.VisibleAttributes[PlayerAttribute.Positioning], familiarity, weights, out unpenalized);
+    }
+
+    /// <summary>Same rating from explicit attribute values (used in match with a player's effective attributes).</summary>
+    internal static int EmergencyGoalkeeperRating(int goalkeeping, int positioning, int familiarity,
+        EmergencyGoalkeeperWeights weights, out int unpenalized)
+    {
         if (weights is null) throw new ArgumentNullException(nameof(weights));
-        var baseValue = weights.GoalkeepingWeight * player.VisibleAttributes[PlayerAttribute.Goalkeeping] +
-            weights.PositioningWeight * player.VisibleAttributes[PlayerAttribute.Positioning];
+        var baseValue = weights.GoalkeepingWeight * goalkeeping + weights.PositioningWeight * positioning;
         unpenalized = checked((int)(baseValue * familiarity / 100.0 + 0.5));
         return checked((int)(baseValue * familiarity / 100.0 * weights.RatingFactor + 0.5));
     }

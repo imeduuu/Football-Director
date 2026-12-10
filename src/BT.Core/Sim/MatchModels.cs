@@ -13,7 +13,9 @@ public enum EngineVersion
     V10_8 = 108,
     V10_10 = 1010,
     /// <summary>Smooth odds-based shot creation and venue factor (GDD 10.5 V10_11, 10.2).</summary>
-    V10_11 = 1011
+    V10_11 = 1011,
+    /// <summary>In-match contingencies and emergency goalkeeper (GDD 10.9, 25).</summary>
+    V10_12 = 1012
 }
 
 public enum TacticalMentality { VeryDefensive, Defensive, Balanced, Attacking, Overload }
@@ -220,7 +222,9 @@ public enum MatchEventType
     PassCompleted,
     ClearChance,
     TackleWon,
-    InterceptionWon
+    InterceptionWon,
+    /// <summary>An outfield player takes goal (V10_12, GDD 10.9): PlayerId is the emergency goalkeeper, RelatedPlayerId the goalkeeper he replaces.</summary>
+    EmergencyGoalkeeper
 }
 
 public enum AutomaticSubstitutionMode { Slice, Mvp }
@@ -248,7 +252,11 @@ public sealed class AutomaticSubstitutionRule
     public Position OutgoingPosition { get; }
     public int? MaximumFitness { get; }
     public string? IncomingPlayerId { get; }
-    /// <summary>Explicitly named outfield player permitted to take goal; no emergency keeper is inferred.</summary>
+    /// <summary>
+    /// Explicitly named outfield player permitted to take goal. In V10_12 the same id also designates the in-match
+    /// emergency goalkeeper when a goalkeeper is lost with no goalkeeper substitute (GDD 10.9, 25); when it is not
+    /// usable the best player by the E06-05 formula is chosen.
+    /// </summary>
     public string? EmergencyGoalkeeperId { get; }
 }
 
@@ -339,14 +347,17 @@ public sealed class MatchEvent
         InjuryDays = type == MatchEventType.Injury
             ? injuryDays == 0 ? 1 : injuryDays is >= 1 and <= 30 ? injuryDays : throw new ArgumentOutOfRangeException(nameof(injuryDays))
             : injuryDays == 0 ? 0 : throw new ArgumentException("Only injuries can carry recovery days.", nameof(injuryDays));
-        RuleIndex = type is MatchEventType.SubstitutionFailed or MatchEventType.Substitution
+        // A rule substitution carries its rule index; a reactive (V10_12) substitution has none.
+        RuleIndex = type == MatchEventType.SubstitutionFailed
             ? ruleIndex is >= 0 ? ruleIndex : throw new ArgumentOutOfRangeException(nameof(ruleIndex))
-            : ruleIndex is null ? null : throw new ArgumentException("Only failed substitutions carry a rule index.", nameof(ruleIndex));
+            : type == MatchEventType.Substitution
+                ? ruleIndex is null or >= 0 ? ruleIndex : throw new ArgumentOutOfRangeException(nameof(ruleIndex))
+                : ruleIndex is null ? null : throw new ArgumentException("Only failed substitutions carry a rule index.", nameof(ruleIndex));
         FailureReason = type == MatchEventType.SubstitutionFailed
             ? failureReason is not null && Enum.IsDefined(typeof(AutomaticSubstitutionFailureReason), failureReason.Value) ? failureReason : throw new ArgumentOutOfRangeException(nameof(failureReason))
             : failureReason is null ? null : throw new ArgumentException("Only failed substitutions carry a failure reason.", nameof(failureReason));
         if (type is MatchEventType.Goal or MatchEventType.OwnGoal or MatchEventType.YellowCard or
-            MatchEventType.RedCard or MatchEventType.Injury && string.IsNullOrWhiteSpace(playerId))
+            MatchEventType.RedCard or MatchEventType.Injury or MatchEventType.EmergencyGoalkeeper && string.IsNullOrWhiteSpace(playerId))
             throw new ArgumentException("This event requires a player id.", nameof(playerId));
         if (type == MatchEventType.Substitution &&
             (string.IsNullOrWhiteSpace(playerId) || string.IsNullOrWhiteSpace(relatedPlayerId)))
@@ -781,6 +792,14 @@ public sealed class MatchReport
         if (factorSnapshot.Count() != 3 || factorSnapshot.Any(factor => factor is null))
             throw new ArgumentException("A match must contain exactly three non-null explanatory factors.", nameof(explanatoryFactors));
         ExplanatoryFactors = Array.AsReadOnly(factorSnapshot);
+        Alerts = Array.AsReadOnly(eventSnapshot.Where(matchEvent => matchEvent.Type == MatchEventType.EmergencyGoalkeeper)
+            .Select(matchEvent => new MatchExplanatoryFactor(LineupAlerts.EmergencyGoalkeeperKey,
+                new Dictionary<string, object?>
+                {
+                    ["team"] = matchEvent.TeamId,
+                    ["player"] = matchEvent.PlayerId,
+                    ["minute"] = matchEvent.Minute
+                })).ToArray());
     }
 
     public MatchScore Score { get; }
@@ -793,6 +812,9 @@ public sealed class MatchReport
     public IReadOnlyList<MatchExplanatoryFactor> ExplanatoryFactors { get; }
     /// <summary>Short name used by reports and persistence-facing callers.</summary>
     public IReadOnlyList<MatchExplanatoryFactor> Factors => ExplanatoryFactors;
+    /// <summary>UI alerts derived from the events (one per emergency goalkeeper, GDD 10.9); not persisted (ignored by JSON serializers, so older report shapes stay byte-identical), not an explanatory factor.</summary>
+    [System.Text.Json.Serialization.JsonIgnore]
+    public IReadOnlyList<MatchExplanatoryFactor> Alerts { get; }
     public MatchTeamReport Home { get; }
     public MatchTeamReport Away { get; }
     /// <summary>Actual played minutes, including added time and extra time, excluding a penalty shootout.</summary>

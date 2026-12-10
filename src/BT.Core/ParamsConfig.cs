@@ -111,7 +111,7 @@ public sealed class ParamsConfig
                 "totalFactorMinimum", "totalFactorMaximum", "cohesionFactor", "relationsFactor", "tacticalFamiliarityFactor");
             EnsureRequiredProperties(root.GetProperty("matchSimulation"), "addedTimeMinutesPerGoal",
                 "addedTimeMinutesPerInjury", "addedTimeMinutesPerSubstitution", "addedTimeMinutesPerOtherEvent",
-                "maximumAddedTimeMinutesPerHalf", "fitnessIntensity", "passingStyleMultipliers",
+                "maximumAddedTimeMinutesPerHalf", "fitnessIntensity", "emergencyGoalkeeperSaveFactor", "passingStyleMultipliers",
                 "goalAttributeEffectPerPoint", "goalModifierMinimum", "goalModifierMaximum", "playerRating", "shotCreation",
                 "expectedGoals", "shotResolution", "widthFactors", "tacticalTension");
             matchSimulation = ParseMatchSimulation(root.GetProperty("matchSimulation"));
@@ -209,6 +209,7 @@ public sealed class ParamsConfig
         var addedTimePerOtherEvent = ReadDouble(element.GetProperty("addedTimeMinutesPerOtherEvent"), "addedTimeMinutesPerOtherEvent");
         var maximumAddedTime = ReadInt32(element.GetProperty("maximumAddedTimeMinutesPerHalf"), "maximumAddedTimeMinutesPerHalf");
         var fitnessIntensity = ReadDouble(element.GetProperty("fitnessIntensity"), "fitnessIntensity");
+        var emergencySaveFactor = ReadDouble(element.GetProperty("emergencyGoalkeeperSaveFactor"), "emergencyGoalkeeperSaveFactor");
         var goalAttributeEffect = ReadDouble(element.GetProperty("goalAttributeEffectPerPoint"), "goalAttributeEffectPerPoint");
         var goalModifierMinimum = ReadDouble(element.GetProperty("goalModifierMinimum"), "goalModifierMinimum");
         var goalModifierMaximum = ReadDouble(element.GetProperty("goalModifierMaximum"), "goalModifierMaximum");
@@ -218,13 +219,14 @@ public sealed class ParamsConfig
             !double.IsFinite(addedTimePerOtherEvent) || addedTimePerOtherEvent < 0 ||
             maximumAddedTime < 0 || maximumAddedTime > 15 ||
             !double.IsFinite(fitnessIntensity) || fitnessIntensity < 0 ||
+            !double.IsFinite(emergencySaveFactor) || emergencySaveFactor <= 0 || emergencySaveFactor > 1 ||
             !double.IsFinite(goalAttributeEffect) || goalAttributeEffect < 0 ||
             !double.IsFinite(goalModifierMinimum) || goalModifierMinimum < 0 ||
             !double.IsFinite(goalModifierMaximum) || goalModifierMaximum < goalModifierMinimum)
-            throw new InvalidDataException("Invalid parameter configuration: matchSimulation values must be finite and non-negative, added time must be capped at 15 minutes per half, and goal modifier bounds must be ordered.");
+            throw new InvalidDataException("Invalid parameter configuration: matchSimulation values must be finite and non-negative, added time must be capped at 15 minutes per half, and goal modifier bounds must be ordered, and emergencyGoalkeeperSaveFactor must be in (0,1].");
 
         return new MatchSimulationParams(addedTimePerGoal, addedTimePerInjury,
-            addedTimePerSubstitution, addedTimePerOtherEvent, maximumAddedTime, fitnessIntensity,
+            addedTimePerSubstitution, addedTimePerOtherEvent, maximumAddedTime, fitnessIntensity, emergencySaveFactor,
             new ReadOnlyDictionary<PassingStyle, double>(multipliers), goalAttributeEffect,
             goalModifierMinimum, goalModifierMaximum, ParsePlayerRating(rating),
             ParseShotCreation(element.GetProperty("shotCreation")),
@@ -912,7 +914,7 @@ public sealed class MatchSimulationParams
 {
     internal MatchSimulationParams(double addedTimeMinutesPerGoal, double addedTimeMinutesPerInjury,
         double addedTimeMinutesPerSubstitution, double addedTimeMinutesPerOtherEvent,
-        int maximumAddedTimeMinutesPerHalf, double fitnessIntensity,
+        int maximumAddedTimeMinutesPerHalf, double fitnessIntensity, double emergencyGoalkeeperSaveFactor,
         IReadOnlyDictionary<PassingStyle, double> passingStyleMultipliers,
         double goalAttributeEffectPerPoint, double goalModifierMinimum, double goalModifierMaximum, PlayerRatingParams playerRating,
         ShotCreationParams shotCreation, ExpectedGoalsParams expectedGoals, ShotResolutionParams shotResolution,
@@ -929,6 +931,7 @@ public sealed class MatchSimulationParams
         AddedTimeMinutesPerOtherEvent = addedTimeMinutesPerOtherEvent;
         MaximumAddedTimeMinutesPerHalf = maximumAddedTimeMinutesPerHalf;
         FitnessIntensity = fitnessIntensity;
+        EmergencyGoalkeeperSaveFactor = emergencyGoalkeeperSaveFactor;
         PassingStyleMultipliers = passingStyleMultipliers;
         GoalAttributeEffectPerPoint = goalAttributeEffectPerPoint;
         GoalModifierMinimum = goalModifierMinimum;
@@ -942,6 +945,8 @@ public sealed class MatchSimulationParams
     public double AddedTimeMinutesPerOtherEvent { get; }
     public int MaximumAddedTimeMinutesPerHalf { get; }
     public double FitnessIntensity { get; }
+    /// <summary>Multiplier on Goalkeeping and Agility of an outfield player playing in goal during a match (GDD 10.9, 25).</summary>
+    public double EmergencyGoalkeeperSaveFactor { get; }
     public IReadOnlyDictionary<PassingStyle, double> PassingStyleMultipliers { get; }
     /// <summary>Modifier change per attribute point from the neutral value 50.</summary>
     public double GoalAttributeEffectPerPoint { get; }
