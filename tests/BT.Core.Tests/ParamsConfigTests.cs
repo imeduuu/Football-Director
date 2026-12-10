@@ -90,6 +90,47 @@ public sealed class ParamsConfigTests
     }
 
     [Fact]
+    public void LoadsProductionEmergencyGoalkeeperWeights()
+    {
+        var weights = ParamsConfig.Load(ParamsPath).LineupSelection.EmergencyGoalkeeper;
+
+        Assert.Equal(0.60, weights.GoalkeepingWeight);
+        Assert.Equal(0.40, weights.PositioningWeight);
+        Assert.Equal(0.80, weights.RatingFactor);
+    }
+
+    [Theory]
+    [InlineData(-0.1, 1.1, 0.8)]
+    [InlineData(0.7, 0.4, 0.8)]
+    [InlineData(0.6, 0.4, 0.0)]
+    [InlineData(0.6, 0.4, 1.1)]
+    public void RejectsInvalidEmergencyGoalkeeperWeights(double goalkeeping, double positioning, double ratingFactor)
+    {
+        var node = JsonNode.Parse(File.ReadAllText(ParamsPath))!;
+        var section = node["lineupSelection"]!["emergencyGoalkeeper"]!;
+        section["goalkeepingWeight"] = goalkeeping;
+        section["positioningWeight"] = positioning;
+        section["ratingFactor"] = ratingFactor;
+        Assert.Throws<InvalidDataException>(() => ParamsConfig.LoadJson(node.ToJsonString()));
+    }
+
+    [Fact]
+    public void RejectsMissingOrUnknownEmergencyGoalkeeperProperties()
+    {
+        var missing = JsonNode.Parse(File.ReadAllText(ParamsPath))!;
+        missing["lineupSelection"]!.AsObject().Remove("emergencyGoalkeeper");
+        Assert.Throws<InvalidDataException>(() => ParamsConfig.LoadJson(missing.ToJsonString()));
+
+        var incomplete = JsonNode.Parse(File.ReadAllText(ParamsPath))!;
+        incomplete["lineupSelection"]!["emergencyGoalkeeper"]!.AsObject().Remove("ratingFactor");
+        Assert.Throws<InvalidDataException>(() => ParamsConfig.LoadJson(incomplete.ToJsonString()));
+
+        var unknown = JsonNode.Parse(File.ReadAllText(ParamsPath))!;
+        unknown["lineupSelection"]!["emergencyGoalkeeper"]!["unexpected"] = 1.0;
+        Assert.Throws<InvalidDataException>(() => ParamsConfig.LoadJson(unknown.ToJsonString()));
+    }
+
+    [Fact]
     public void RejectsDuplicateJsonPropertiesBeforeDeserialization()
     {
         var json = File.ReadAllText(ParamsPath).Replace("\"version\": \"1.4.0\",", "\"version\": \"1.4.0\",\"version\": \"duplicate\",");

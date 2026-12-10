@@ -124,13 +124,22 @@
     },
     "lineupSelection": {
       "type": "object", "additionalProperties": false,
-      "required": ["ovrWeight", "familiarityWeight", "fitnessWeight", "moraleWeight", "recentLoadWeight"],
+      "required": ["ovrWeight", "familiarityWeight", "fitnessWeight", "moraleWeight", "recentLoadWeight", "emergencyGoalkeeper"],
       "properties": {
         "ovrWeight": { "type": "number", "minimum": 0 },
         "familiarityWeight": { "type": "number", "minimum": 0 },
         "fitnessWeight": { "type": "number", "minimum": 0 },
         "moraleWeight": { "type": "number", "minimum": 0 },
-        "recentLoadWeight": { "type": "number", "maximum": 0 }
+        "recentLoadWeight": { "type": "number", "maximum": 0 },
+        "emergencyGoalkeeper": {
+          "type": "object", "additionalProperties": false,
+          "required": ["goalkeepingWeight", "positioningWeight", "ratingFactor"],
+          "properties": {
+            "goalkeepingWeight": { "type": "number", "minimum": 0, "maximum": 1 },
+            "positioningWeight": { "type": "number", "minimum": 0, "maximum": 1 },
+            "ratingFactor": { "type": "number", "exclusiveMinimum": 0, "maximum": 1 }
+          }
+        }
       }
     },
     "effectivePerformance": {

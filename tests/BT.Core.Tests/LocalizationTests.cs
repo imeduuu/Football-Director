@@ -34,6 +34,16 @@ public sealed class LocalizationTests
     }
 
     [Fact]
+    public void LineupAlertKeysResolveInSpanishCatalog()
+    {
+        var localizer = JsonLocalizer.Load("es-CL", Path.Combine(FindRepositoryRoot(), "data", "i18n"), "es");
+
+        Assert.Equal("Jugador adaptado fuera de su posición natural: juega con menor familiaridad.", localizer.Get(BT.Core.Sim.LineupAlerts.AdaptedPositionKey));
+        Assert.Equal("Portero de emergencia: un jugador de campo ocupa la portería con penalización.", localizer.Get(BT.Core.Sim.LineupAlerts.EmergencyGoalkeeperKey));
+        Assert.Equal("No hay suficientes jugadores disponibles para formar el once.", localizer.Get(BT.Core.Sim.LineupAlerts.InsufficientPlayersKey));
+    }
+
+    [Fact]
     public void UiCodeDoesNotContainVisibleHardCodedLiterals()
     {
         var sourceRoot = Path.Combine(FindRepositoryRoot(), "src");

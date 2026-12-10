@@ -104,7 +104,8 @@ public sealed class ParamsConfig
                 "leagueWeight", "cupWeight", "friendlyWeight", "matchChangeMinimum", "matchChangeMaximum");
             EnsureRequiredProperties(root.GetProperty("expectedPoints"), "homeAdvantage", "reputationScale", "basePoints", "winPoints");
             EnsureRequiredProperties(root.GetProperty("positionalFamiliarity"), "minimum", "maximum", "primary", "secondaryHigh", "secondaryLow");
-            EnsureRequiredProperties(root.GetProperty("lineupSelection"), "ovrWeight", "familiarityWeight", "fitnessWeight", "moraleWeight", "recentLoadWeight");
+            EnsureRequiredProperties(root.GetProperty("lineupSelection"), "ovrWeight", "familiarityWeight", "fitnessWeight", "moraleWeight", "recentLoadWeight", "emergencyGoalkeeper");
+            EnsureRequiredProperties(root.GetProperty("lineupSelection").GetProperty("emergencyGoalkeeper"), "goalkeepingWeight", "positioningWeight", "ratingFactor");
             EnsureRequiredProperties(root.GetProperty("effectivePerformance"), "fitnessNeutral", "fitnessDeclinePerPoint",
                 "fitnessMinimumFactor", "moraleBaseFactor", "moraleRangeFactor", "softFactorMinimum", "softFactorMaximum",
                 "totalFactorMinimum", "totalFactorMaximum", "cohesionFactor", "relationsFactor", "tacticalFamiliarityFactor");
@@ -175,7 +176,9 @@ public sealed class ParamsConfig
                 dto.LineupSelection.FitnessWeight, dto.LineupSelection.MoraleWeight, dto.LineupSelection.RecentLoadWeight,
                 dto.EffectivePerformance!.FitnessNeutral, dto.EffectivePerformance.FitnessDeclinePerPoint,
                 dto.EffectivePerformance.FitnessMinimumFactor, dto.EffectivePerformance.MoraleBaseFactor,
-                dto.EffectivePerformance.MoraleRangeFactor));
+                dto.EffectivePerformance.MoraleRangeFactor,
+                new EmergencyGoalkeeperWeights(dto.LineupSelection.EmergencyGoalkeeper!.GoalkeepingWeight,
+                    dto.LineupSelection.EmergencyGoalkeeper.PositioningWeight, dto.LineupSelection.EmergencyGoalkeeper.RatingFactor)));
     }
 
     private static MatchSimulationParams ParseMatchSimulation(JsonElement element)
@@ -450,6 +453,17 @@ public sealed class ParamsConfig
         Require(dto.ExpectedPoints is not null, "expectedPoints is required.");
         Require(dto.PositionalFamiliarity is not null, "positionalFamiliarity is required.");
         Require(dto.EffectivePerformance is not null, "effectivePerformance is required.");
+        Require(dto.LineupSelection is not null, "lineupSelection is required.");
+        var emergency = dto.LineupSelection!.EmergencyGoalkeeper;
+        Require(emergency is not null, "lineupSelection.emergencyGoalkeeper is required.");
+        Require(double.IsFinite(emergency!.GoalkeepingWeight) && emergency.GoalkeepingWeight is >= 0 and <= 1 &&
+            double.IsFinite(emergency.PositioningWeight) && emergency.PositioningWeight is >= 0 and <= 1,
+            "lineupSelection.emergencyGoalkeeper weights must be finite and in [0,1].");
+        Require(emergency.GoalkeepingWeight + emergency.PositioningWeight - 1.0 <= RoleProfiles.WeightSumTolerance &&
+            1.0 - emergency.GoalkeepingWeight - emergency.PositioningWeight <= RoleProfiles.WeightSumTolerance,
+            "lineupSelection.emergencyGoalkeeper weights must sum to 1.");
+        Require(double.IsFinite(emergency.RatingFactor) && emergency.RatingFactor is > 0 and <= 1,
+            "lineupSelection.emergencyGoalkeeper.ratingFactor must be finite and in (0,1].");
 
         var fitness = dto.Fitness!;
         var morale = dto.Morale!;
@@ -713,6 +727,13 @@ public sealed class ParamsConfig
         public double FitnessWeight { get; set; }
         public double MoraleWeight { get; set; }
         public double RecentLoadWeight { get; set; }
+        public EmergencyGoalkeeperDto? EmergencyGoalkeeper { get; set; }
+    }
+    private sealed class EmergencyGoalkeeperDto
+    {
+        public double GoalkeepingWeight { get; set; }
+        public double PositioningWeight { get; set; }
+        public double RatingFactor { get; set; }
     }
     private sealed class EffectivePerformanceDto
     {

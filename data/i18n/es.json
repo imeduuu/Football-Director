@@ -28,5 +28,14 @@
       "midfield_battle": "El mediocampo estuvo parejo",
       "midfield_control": "{team} controló el mediocampo frente a {opponent}"
     }
+  },
+  "lineup": {
+    "alerts": {
+      "adapted_position": "Jugador adaptado fuera de su posición natural: juega con menor familiaridad.",
+      "emergency_goalkeeper": "Portero de emergencia: un jugador de campo ocupa la portería con penalización."
+    },
+    "status": {
+      "insufficient_players": "No hay suficientes jugadores disponibles para formar el once."
+    }
   }
 }

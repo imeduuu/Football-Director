@@ -72,7 +72,12 @@
     "familiarityWeight": 0.05,
     "fitnessWeight": 1.0,
     "moraleWeight": 1.0,
-    "recentLoadWeight": -0.03
+    "recentLoadWeight": -0.03,
+    "emergencyGoalkeeper": {
+      "goalkeepingWeight": 0.60,
+      "positioningWeight": 0.40,
+      "ratingFactor": 0.80
+    }
   },
   "effectivePerformance": {
     "fitnessNeutral": 80,
