@@ -15,7 +15,11 @@ namespace BT.Core.Tests;
 public sealed class SqliteSaveDatabaseTests
 {
     [Theory]
-    [InlineData(1)] [InlineData(2)] [InlineData(3)] [InlineData(4)] [InlineData(5)]
+    [InlineData(1)]
+    [InlineData(2)]
+    [InlineData(3)]
+    [InlineData(4)]
+    [InlineData(5)]
     public void ConsecutiveMigrationsPreserveWorldDataFromEverySupportedVersion(int startingVersion)
     {
         var path = Path.Combine(Path.GetTempPath(), "bt-migration-" + Guid.NewGuid().ToString("N") + ".sqlite");

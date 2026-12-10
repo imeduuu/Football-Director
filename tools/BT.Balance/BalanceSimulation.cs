@@ -292,7 +292,11 @@ internal static class BalanceSimulation
             away = Team(scenario.Away, report.Away),
             goalscorers = report.Goalscorers.Select(goal => new
             {
-                goal.TeamId, goal.PlayerId, goal.Minute, goal.IsOwnGoal, goal.AssisterId
+                goal.TeamId,
+                goal.PlayerId,
+                goal.Minute,
+                goal.IsOwnGoal,
+                goal.AssisterId
             }),
             events = report.Events.Select(matchEvent => new
             {

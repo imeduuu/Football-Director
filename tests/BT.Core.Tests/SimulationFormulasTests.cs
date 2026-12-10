@@ -385,22 +385,22 @@ public sealed class SimulationFormulasTests
     public void TacticalTensionEmitsNoAlertWithoutIncompatibility()
     {
         foreach (var pressing in Enum.GetValues<PressingStyle>())
-        foreach (var line in Enum.GetValues<DefensiveLine>())
-        {
-            var tension = Tension(pressing, line);
-            var isI1 = pressing == PressingStyle.Gegenpressing && line == DefensiveLine.Deep;
-            var isI2 = pressing == PressingStyle.LowBlock && line == DefensiveLine.High;
-            if (isI1) Assert.Equal(new[] { TacticalTension.I1AlertKey }, tension.Alerts);
-            else if (isI2) Assert.Equal(new[] { TacticalTension.I2AlertKey }, tension.Alerts);
-            else
+            foreach (var line in Enum.GetValues<DefensiveLine>())
             {
-                Assert.Empty(tension.Alerts);
-                Assert.Equal(1.0, tension.PressureEffectivenessMultiplier);
-                Assert.Equal(1.0, tension.CentralProgressionMultiplier);
-                Assert.Equal(1.0, tension.BacklineCoverageMultiplier);
-                Assert.Equal(1.0, tension.ThroughPassMultiplier);
+                var tension = Tension(pressing, line);
+                var isI1 = pressing == PressingStyle.Gegenpressing && line == DefensiveLine.Deep;
+                var isI2 = pressing == PressingStyle.LowBlock && line == DefensiveLine.High;
+                if (isI1) Assert.Equal(new[] { TacticalTension.I1AlertKey }, tension.Alerts);
+                else if (isI2) Assert.Equal(new[] { TacticalTension.I2AlertKey }, tension.Alerts);
+                else
+                {
+                    Assert.Empty(tension.Alerts);
+                    Assert.Equal(1.0, tension.PressureEffectivenessMultiplier);
+                    Assert.Equal(1.0, tension.CentralProgressionMultiplier);
+                    Assert.Equal(1.0, tension.BacklineCoverageMultiplier);
+                    Assert.Equal(1.0, tension.ThroughPassMultiplier);
+                }
             }
-        }
     }
 
     [Fact]

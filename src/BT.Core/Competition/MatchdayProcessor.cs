@@ -194,8 +194,11 @@ public sealed class MatchdayFixture
         if (!Enum.IsDefined(typeof(MatchCompetition), competition)) throw new ArgumentOutOfRangeException(nameof(competition));
         Competition = competition; IsProcessed = isProcessed;
     }
-    public string MatchId { get; } public string HomeClubId { get; } public string AwayClubId { get; }
-    public MatchCompetition Competition { get; } public bool IsProcessed { get; }
+    public string MatchId { get; }
+    public string HomeClubId { get; }
+    public string AwayClubId { get; }
+    public MatchCompetition Competition { get; }
+    public bool IsProcessed { get; }
     private static string Required(string value, string name) => string.IsNullOrWhiteSpace(value) ? throw new ArgumentException("Value is required.", name) : value;
 }
 
@@ -205,8 +208,11 @@ public sealed class ProcessedMatch
     { Fixture = fixture; Seed = seed; IsUserMatch = isUserMatch; Input = input; Report = report ?? throw new InvalidOperationException("Simulator returned a null report."); }
     internal ProcessedMatch(MatchdayFixture fixture, ulong seed, bool isUserMatch, MatchInput input, HeadlessMatchResult headless)
     { Fixture = fixture; Seed = seed; IsUserMatch = isUserMatch; Input = input; Headless = headless ?? throw new InvalidOperationException("Simulator returned a null headless result."); }
-    public MatchdayFixture Fixture { get; } public ulong Seed { get; } public bool IsUserMatch { get; }
-    public MatchReport? Report { get; } public HeadlessMatchResult? Headless { get; }
+    public MatchdayFixture Fixture { get; }
+    public ulong Seed { get; }
+    public bool IsUserMatch { get; }
+    public MatchReport? Report { get; }
+    public HeadlessMatchResult? Headless { get; }
     internal MatchInput Input { get; }
     public MatchScore Score => Report?.Score ?? Headless!.Score;
 }
@@ -220,7 +226,8 @@ public sealed class MatchdayResult
         Standings = Array.AsReadOnly(standings.ToArray());
         ConfirmedResults = Array.AsReadOnly(confirmedResults.ToArray());
     }
-    public IReadOnlyList<ProcessedMatch> Matches { get; } public IReadOnlyList<LeagueStanding> Standings { get; }
+    public IReadOnlyList<ProcessedMatch> Matches { get; }
+    public IReadOnlyList<LeagueStanding> Standings { get; }
     /// <summary>Authoritative persisted results for every fixture in the closed round.</summary>
     public IReadOnlyList<ConfirmedMatchResult> ConfirmedResults { get; }
     /// <summary>The user's full report, or null when their fixture was already processed or absent.</summary>

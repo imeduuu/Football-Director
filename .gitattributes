@@ -1,2 +1,23 @@
-# Auto detect text files and perform LF normalization
-* text=auto
+# Normalize all text files to LF in the index and in the working tree,
+# on every OS (keeps dotnet format --verify-no-changes stable in CI).
+* text=auto eol=lf
+
+# Binary files: never normalize or diff as text.
+*.pdf    binary
+*.pyc    binary
+*.png    binary
+*.jpg    binary
+*.jpeg   binary
+*.gif    binary
+*.ico    binary
+*.webp   binary
+*.zip    binary
+*.dll    binary
+*.exe    binary
+*.pdb    binary
+*.db     binary
+*.sqlite binary
+*.ttf    binary
+*.otf    binary
+*.woff   binary
+*.woff2  binary

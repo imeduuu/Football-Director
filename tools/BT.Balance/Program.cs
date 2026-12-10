@@ -47,7 +47,7 @@ static int Run(string[] args)
             new OvrCalculator(RoleProfiles.Load(Path.Combine(root, "config", "roles.json")), parameters.PositionalFamiliarity)),
             new OvrCalculator(RoleProfiles.Load(Path.Combine(root, "config", "roles.json")), parameters.PositionalFamiliarity), parameters.SquadGeneration);
 
-        var clubSeeds = Enumerable.Range(0, clubs).Select(i => world.ClubSubseed($"CLUB-{i + 1:000}", "club" )).ToArray();
+        var clubSeeds = Enumerable.Range(0, clubs).Select(i => world.ClubSubseed($"CLUB-{i + 1:000}", "club")).ToArray();
         var generatedClubs = clubsGenerator.Generate(clubs, country, clubSeeds[0]);
         var playerRows = new List<PlayerRow>();
         var squadReports = new List<object>();
@@ -81,9 +81,13 @@ static int Run(string[] args)
             }
             squadReports.Add(new
             {
-                clubId = club.Id, profile = club.Profile.ToString(), players = squad.Players.Count,
-                meanAge = squad.Players.Average(p => p.Age), meanOvr = squad.MeanOvr,
-                formation = squad.Formation, starterBandCoverage = squad.StarterBandCoverage,
+                clubId = club.Id,
+                profile = club.Profile.ToString(),
+                players = squad.Players.Count,
+                meanAge = squad.Players.Average(p => p.Age),
+                meanOvr = squad.MeanOvr,
+                formation = squad.Formation,
+                starterBandCoverage = squad.StarterBandCoverage,
                 benchBandCoverage = squad.BenchBandCoverage,
                 positions = PositionSummary(squad.Players),
                 payroll = wageBills.GetValueOrDefault(club.Id),
@@ -108,14 +112,30 @@ static int Run(string[] args)
         WriteCsv(Path.Combine(output, "staff.csv"), StaffCsv(generatedClubs));
         var report = new
         {
-            status, errors, warnings,
-            metadata = new { seed = world.SeedMundo, generatorVersion, paramsVersion = parameters.Version,
-                paramsSha256 = Hash(paramsJson), clubPoolVersion = clubPool.Version, namePoolVersion = namePool.Version, clubs, squadSize = size },
+            status,
+            errors,
+            warnings,
+            metadata = new
+            {
+                seed = world.SeedMundo,
+                generatorVersion,
+                paramsVersion = parameters.Version,
+                paramsSha256 = Hash(paramsJson),
+                clubPoolVersion = clubPool.Version,
+                namePoolVersion = namePool.Version,
+                clubs,
+                squadSize = size
+            },
             clubs = squadReports,
-            summary = new { players = playerRows.Count, highTalent = highTalentRows.Length, concentration,
+            summary = new
+            {
+                players = playerRows.Count,
+                highTalent = highTalentRows.Length,
+                concentration,
                 positions = PositionSummary(playerRows.Select(p => p.Player)),
                 byDivision = playerRows.GroupBy(p => int.Parse(p.ClubId.AsSpan(5), CultureInfo.InvariantCulture) <= clubs / 2 ? 1 : 2)
-                    .OrderBy(g => g.Key).Select(g => new { division = g.Key, players = g.Count(), meanOvr = g.Average(p => p.Ovr), highTalent = g.Count(p => p.Ovr >= 85) }) }
+                    .OrderBy(g => g.Key).Select(g => new { division = g.Key, players = g.Count(), meanOvr = g.Average(p => p.Ovr), highTalent = g.Count(p => p.Ovr >= 85) })
+            }
         };
         File.WriteAllText(Path.Combine(output, "world-report.json"), JsonSerializer.Serialize(report, new JsonSerializerOptions { WriteIndented = true }) + "\n", new UTF8Encoding(false));
         Console.WriteLine($"{status}: exported {clubs} clubs and {playerRows.Count} players to {Path.GetFullPath(output)}");
@@ -197,11 +217,14 @@ static Dictionary<string, int> PositionSummary(IEnumerable<Player> players) => E
 
 static Role RoleFor(Position position) => position switch
 {
-    Position.Goalkeeper => Role.Goalkeeper, Position.CentreBack => Role.CentreBackMarker,
+    Position.Goalkeeper => Role.Goalkeeper,
+    Position.CentreBack => Role.CentreBackMarker,
     Position.LeftBack or Position.RightBack => Role.DefensiveFullBack,
     Position.DefensiveMidfielder => Role.DefensiveMidfielderDestroyer,
-    Position.CentralMidfielder => Role.BoxToBoxMidfielder, Position.AttackingMidfielder => Role.AttackingMidfielderPlaymaker,
-    Position.LeftWinger or Position.RightWinger => Role.Winger, Position.Striker => Role.AdvancedForward,
+    Position.CentralMidfielder => Role.BoxToBoxMidfielder,
+    Position.AttackingMidfielder => Role.AttackingMidfielderPlaymaker,
+    Position.LeftWinger or Position.RightWinger => Role.Winger,
+    Position.Striker => Role.AdvancedForward,
     _ => throw new ArgumentOutOfRangeException(nameof(position))
 };
 

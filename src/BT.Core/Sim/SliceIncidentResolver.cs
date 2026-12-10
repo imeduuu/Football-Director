@@ -31,8 +31,10 @@ public static class SliceIncidentResolver
         var dribbling = attacker.EffectiveAttributes[PlayerAttribute.Dribbling];
         var pressure = defendingTeam.Tactics.Pressing switch
         {
-            PressingStyle.Gegenpressing => 1.0, PressingStyle.High => 0.75,
-            PressingStyle.Medium => 0.45, _ => 0.2
+            PressingStyle.Gegenpressing => 1.0,
+            PressingStyle.High => 0.75,
+            PressingStyle.Medium => 0.45,
+            _ => 0.2
         };
         var advanced = zone is MatchZone.AttackLeft or MatchZone.AttackCentre or MatchZone.AttackRight;
         var foulP = Bound(0.08 + (aggression - 50) * 0.0012 + pressure * 0.035 +

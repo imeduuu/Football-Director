@@ -73,7 +73,8 @@ public static class LeagueStandings
     private sealed class MutableStanding
     {
         public MutableStanding(string id) { ClubId = id; }
-        public string ClubId { get; } public int Played, Won, Drawn, Lost, GoalsFor, GoalsAgainst, Points;
+        public string ClubId { get; }
+        public int Played, Won, Drawn, Lost, GoalsFor, GoalsAgainst, Points;
         public LeagueStanding ToPublic(int position) => new LeagueStanding(position, ClubId, Played, Won, Drawn, Lost, GoalsFor, GoalsAgainst, Points);
     }
 }
@@ -88,8 +89,10 @@ public sealed class LeagueResult
         if (homeGoals < 0 || awayGoals < 0) throw new ArgumentOutOfRangeException(nameof(homeGoals), "Goals cannot be negative.");
         HomeClubId = homeClubId; AwayClubId = awayClubId; HomeGoals = homeGoals; AwayGoals = awayGoals;
     }
-    public string HomeClubId { get; } public string AwayClubId { get; }
-    public int HomeGoals { get; } public int AwayGoals { get; }
+    public string HomeClubId { get; }
+    public string AwayClubId { get; }
+    public int HomeGoals { get; }
+    public int AwayGoals { get; }
 }
 
 /// <summary>One row in the calculated league table.</summary>
@@ -97,8 +100,14 @@ public sealed class LeagueStanding
 {
     internal LeagueStanding(int position, string clubId, int played, int won, int drawn, int lost, int goalsFor, int goalsAgainst, int points)
     { Position = position; ClubId = clubId; Played = played; Won = won; Drawn = drawn; Lost = lost; GoalsFor = goalsFor; GoalsAgainst = goalsAgainst; Points = points; }
-    public int Position { get; } public string ClubId { get; } public int Played { get; }
-    public int Won { get; } public int Drawn { get; } public int Lost { get; }
-    public int GoalsFor { get; } public int GoalsAgainst { get; } public int GoalDifference => GoalsFor - GoalsAgainst;
+    public int Position { get; }
+    public string ClubId { get; }
+    public int Played { get; }
+    public int Won { get; }
+    public int Drawn { get; }
+    public int Lost { get; }
+    public int GoalsFor { get; }
+    public int GoalsAgainst { get; }
+    public int GoalDifference => GoalsFor - GoalsAgainst;
     public int Points { get; }
 }

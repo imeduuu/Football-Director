@@ -14,11 +14,13 @@ public sealed class ClubGeneratorTests
         var generator = CreateGenerator();
         var first = generator.Generate(4, "Lumenia", 1234, weeklyWageBills: new Dictionary<string, long>
         {
-            ["CLUB-001"] = 1000, ["CLUB-002"] = 2000
+            ["CLUB-001"] = 1000,
+            ["CLUB-002"] = 2000
         });
         var second = generator.Generate(4, "Lumenia", 1234, weeklyWageBills: new Dictionary<string, long>
         {
-            ["CLUB-001"] = 1000, ["CLUB-002"] = 2000
+            ["CLUB-001"] = 1000,
+            ["CLUB-002"] = 2000
         });
 
         Assert.Equal(first.Select(x => (x.Id, x.Name, x.Reputation, x.PrimaryColor, x.SecondaryColor, x.StadiumCapacity, x.TransferBudget, x.WeeklyWageBudget)),
@@ -52,8 +54,10 @@ public sealed class ClubGeneratorTests
         var profileParams = new ClubProfileGenerationParameters(1, 100, 0, 1000, 0, 1000);
         var profiles = new Dictionary<SquadProfile, ClubProfileGenerationParameters>
         {
-            [SquadProfile.Favorite] = profileParams, [SquadProfile.UpperHalf] = profileParams,
-            [SquadProfile.LowerHalf] = profileParams, [SquadProfile.RelegationCandidate] = profileParams
+            [SquadProfile.Favorite] = profileParams,
+            [SquadProfile.UpperHalf] = profileParams,
+            [SquadProfile.LowerHalf] = profileParams,
+            [SquadProfile.RelegationCandidate] = profileParams
         };
         var clubs = new ClubGenerator(pool, new ClubGenerationParameters(5000, 85000, profiles))
             .Generate(10, "Lumenia", 42);
@@ -75,8 +79,10 @@ public sealed class ClubGeneratorTests
         var profileParams = new ClubProfileGenerationParameters(1, 100, 100, 500, 500, 3000);
         var allProfiles = new Dictionary<SquadProfile, ClubProfileGenerationParameters>
         {
-            [SquadProfile.Favorite] = profileParams, [SquadProfile.UpperHalf] = profileParams,
-            [SquadProfile.LowerHalf] = profileParams, [SquadProfile.RelegationCandidate] = profileParams
+            [SquadProfile.Favorite] = profileParams,
+            [SquadProfile.UpperHalf] = profileParams,
+            [SquadProfile.LowerHalf] = profileParams,
+            [SquadProfile.RelegationCandidate] = profileParams
         };
         return new ClubGenerator(pool, new ClubGenerationParameters(5000, 85000, allProfiles));
     }
