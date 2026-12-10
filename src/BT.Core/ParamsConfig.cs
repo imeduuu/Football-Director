@@ -115,7 +115,7 @@ public sealed class ParamsConfig
             EnsureRequiredProperties(root.GetProperty("effectivePerformance"), "fitnessNeutral", "fitnessDeclinePerPoint",
                 "fitnessMinimumFactor", "moraleBaseFactor", "moraleRangeFactor", "softFactorMinimum", "softFactorMaximum",
                 "totalFactorMinimum", "totalFactorMaximum", "cohesionFactor", "relationsFactor", "tacticalFamiliarityFactor");
-            EnsureRequiredProperties(root.GetProperty("matchSimulation"), "addedTimeMinutesPerGoal",
+            EnsureExactProperties(root.GetProperty("matchSimulation"), "matchSimulation", "addedTimeMinutesPerGoal",
                 "addedTimeMinutesPerInjury", "addedTimeMinutesPerSubstitution", "addedTimeMinutesPerOtherEvent",
                 "maximumAddedTimeMinutesPerHalf", "fitnessIntensity", "emergencyGoalkeeperSaveFactor", "passingStyleMultipliers",
                 "goalAttributeEffectPerPoint", "goalModifierMinimum", "goalModifierMaximum", "playerRating", "shotCreation",
@@ -194,12 +194,12 @@ public sealed class ParamsConfig
     {
         if (element.ValueKind != JsonValueKind.Object)
             throw new InvalidDataException("Invalid parameter configuration: injuries must be an object.");
-        EnsureRequiredProperties(element, "maxDailyProbability", "fatigueThreshold", "fatigueSlopePerPoint", "lesSlopePerPoint", "lesNeutral", "lesMultiplierMinimum",
+        EnsureExactProperties(element, "injuries", "maxDailyProbability", "fatigueThreshold", "fatigueSlopePerPoint", "lesSlopePerPoint", "lesNeutral", "lesMultiplierMinimum",
             "lesMultiplierMaximum", "difficultyMultipliers", "maximumRecoveryDays", "touchingMaximumDays", "matchInjury");
         var difficulty = element.GetProperty("difficultyMultipliers");
-        EnsureRequiredProperties(difficulty, "amateur", "professional", "eliteRealistic");
+        EnsureExactProperties(difficulty, "injuries.difficultyMultipliers", "amateur", "professional", "eliteRealistic");
         var match = element.GetProperty("matchInjury");
-        EnsureRequiredProperties(match, "baseProbability", "fitnessRiskPerPoint", "contactRiskPerPoint", "pressureRisk",
+        EnsureExactProperties(match, "injuries.matchInjury", "baseProbability", "fitnessRiskPerPoint", "contactRiskPerPoint", "pressureRisk",
             "staminaRiskReductionPerPoint", "minimumProbability", "maximumProbability", "highContactThreshold",
             "maximumDaysHighContact", "maximumDaysLowContact");
         double D(JsonElement e, string path, string name) => ReadDouble(e.GetProperty(name), path + "." + name);
@@ -259,16 +259,10 @@ public sealed class ParamsConfig
     {
         if (element.ValueKind != JsonValueKind.Object)
             throw new InvalidDataException("Invalid parameter configuration: tacticalAi must be an object.");
-        EnsureRequiredProperties(element, "firstReactionMinute", "secondReactionMinute", "raiseWhenLosingMinimumAggression",
+        EnsureExactProperties(element, "tacticalAi", "firstReactionMinute", "secondReactionMinute", "raiseWhenLosingMinimumAggression",
             "lowerWhenWinningMaximumAggression", "doublePressingMinimumAggression", "losingMentalityStepFirst",
             "losingMentalityStepSecond", "losingPressingStep", "losingPressingStepAggressive", "winningMentalityStep",
-            "winningPressingStep", "defaultFormationSuitability");
-        foreach (var property in element.EnumerateObject())
-            if (property.Name is not ("firstReactionMinute" or "secondReactionMinute" or "raiseWhenLosingMinimumAggression" or
-                "lowerWhenWinningMaximumAggression" or "doublePressingMinimumAggression" or "losingMentalityStepFirst" or
-                "losingMentalityStepSecond" or "losingPressingStep" or "losingPressingStepAggressive" or "winningMentalityStep" or
-                "winningPressingStep" or "defaultFormationSuitability"))
-                throw new InvalidDataException($"Invalid parameter configuration: unknown property 'tacticalAi.{property.Name}'.");
+            "winningPressingStep", "defaultFormationSuitability", "initialTactics");
         int I(string name) => ReadInt32(element.GetProperty(name), "tacticalAi." + name);
         var firstMinute = I("firstReactionMinute");
         var secondMinute = I("secondReactionMinute");
@@ -293,13 +287,60 @@ public sealed class ParamsConfig
             throw new InvalidDataException("Invalid parameter configuration: tacticalAi.defaultFormationSuitability must be finite.");
         return new TacticalAiParams(firstMinute, secondMinute, raiseMinimum, lowerMaximum, doublePressingMinimum,
             losingMentalityFirst, losingMentalitySecond, losingPressing, losingPressingAggressive, winningMentality,
-            winningPressing, defaultSuitability);
+            winningPressing, defaultSuitability, ParseInitialTactics(element.GetProperty("initialTactics")));
+    }
+
+    private static InitialTacticsParams ParseInitialTactics(JsonElement element)
+    {
+        const string path = "tacticalAi.initialTactics";
+        if (element.ValueKind != JsonValueKind.Object)
+            throw new InvalidDataException($"Invalid parameter configuration: {path} must be an object.");
+        EnsureExactProperties(element, path, "homeIndexBonus", "awayIndexBonus", "indexPerOvrPoint", "indexOvrTermCap",
+            "mentalityDefensiveBelow", "mentalityAttackingFrom", "pressingMediumFrom", "pressingHighFrom",
+            "pressingGegenpressingFrom", "directnessPerOvrPoint", "directnessOvrTermCap", "passingShortFrom",
+            "passingMixedFrom", "passingDirectFrom", "passingLongFrom", "widthWideFromOvrDifference",
+            "widthNarrowAtOrBelowOvrDifference");
+        double D(string name) => ReadDouble(element.GetProperty(name), path + "." + name);
+        var homeBonus = D("homeIndexBonus");
+        var awayBonus = D("awayIndexBonus");
+        var indexPerOvr = D("indexPerOvrPoint");
+        var indexCap = D("indexOvrTermCap");
+        var defensiveBelow = D("mentalityDefensiveBelow");
+        var attackingFrom = D("mentalityAttackingFrom");
+        var pressingMedium = D("pressingMediumFrom");
+        var pressingHigh = D("pressingHighFrom");
+        var pressingGegen = D("pressingGegenpressingFrom");
+        var directnessPerOvr = D("directnessPerOvrPoint");
+        var directnessCap = D("directnessOvrTermCap");
+        var passingShort = D("passingShortFrom");
+        var passingMixed = D("passingMixedFrom");
+        var passingDirect = D("passingDirectFrom");
+        var passingLong = D("passingLongFrom");
+        var widthWide = D("widthWideFromOvrDifference");
+        var widthNarrow = D("widthNarrowAtOrBelowOvrDifference");
+        if (new[] { homeBonus, awayBonus, indexPerOvr, indexCap, defensiveBelow, attackingFrom, pressingMedium, pressingHigh,
+                pressingGegen, directnessPerOvr, directnessCap, passingShort, passingMixed, passingDirect, passingLong,
+                widthWide, widthNarrow }.Any(x => !double.IsFinite(x)))
+            throw new InvalidDataException($"Invalid parameter configuration: {path} values must be finite.");
+        if (indexPerOvr < 0 || indexCap < 0 || directnessPerOvr < 0 || directnessCap < 0)
+            throw new InvalidDataException($"Invalid parameter configuration: {path} per-point coefficients and caps must be non-negative.");
+        if (defensiveBelow >= attackingFrom)
+            throw new InvalidDataException($"Invalid parameter configuration: {path}.mentalityDefensiveBelow must be lower than mentalityAttackingFrom.");
+        if (pressingMedium >= pressingHigh || pressingHigh >= pressingGegen)
+            throw new InvalidDataException($"Invalid parameter configuration: {path} pressing thresholds must be strictly ascending.");
+        if (passingShort >= passingMixed || passingMixed >= passingDirect || passingDirect >= passingLong)
+            throw new InvalidDataException($"Invalid parameter configuration: {path} passing thresholds must be strictly ascending.");
+        if (widthNarrow >= widthWide)
+            throw new InvalidDataException($"Invalid parameter configuration: {path}.widthNarrowAtOrBelowOvrDifference must be lower than widthWideFromOvrDifference.");
+        return new InitialTacticsParams(homeBonus, awayBonus, indexPerOvr, indexCap, defensiveBelow, attackingFrom,
+            pressingMedium, pressingHigh, pressingGegen, directnessPerOvr, directnessCap, passingShort, passingMixed,
+            passingDirect, passingLong, widthWide, widthNarrow);
     }
 
     private static MatchSimulationParams ParseMatchSimulation(JsonElement element)
     {
         var rating = element.GetProperty("playerRating");
-        EnsureRequiredProperties(rating, "base", "minimum", "maximum", "minutesMinimumScale", "goal", "goalCap", "assist", "assistCap", "shotOnTarget", "shotOnTargetCap", "passAccuracyTarget", "passAccuracyScale", "passAccuracyCap", "defensiveAction", "defensiveActionCap", "save", "saveCap", "cleanSheetGoalkeeper", "cleanSheetDefender", "cleanSheetMidfielder", "concededGoalGoalkeeper", "concededGoalDefender", "concededGoalMidfielder", "errorShot", "errorGoal", "yellowCard", "redCard", "penaltyConceded", "penaltyMissed", "win", "loss");
+        EnsureExactProperties(rating, "matchSimulation.playerRating", "base", "minimum", "maximum", "minutesMinimumScale", "goal", "goalCap", "assist", "assistCap", "shotOnTarget", "shotOnTargetCap", "passAccuracyTarget", "passAccuracyScale", "passAccuracyCap", "defensiveAction", "defensiveActionCap", "save", "saveCap", "cleanSheetGoalkeeper", "cleanSheetDefender", "cleanSheetMidfielder", "concededGoalGoalkeeper", "concededGoalDefender", "concededGoalMidfielder", "errorShot", "errorGoal", "yellowCard", "redCard", "penaltyConceded", "penaltyMissed", "win", "loss");
         var multipliersElement = element.GetProperty("passingStyleMultipliers");
         if (multipliersElement.ValueKind != JsonValueKind.Object)
             throw new InvalidDataException("Invalid parameter configuration: passingStyleMultipliers must be an object.");
@@ -355,7 +396,7 @@ public sealed class ParamsConfig
     {
         if (element.ValueKind != JsonValueKind.Object)
             throw new InvalidDataException("Invalid parameter configuration: expectedGoals must be an object.");
-        EnsureRequiredProperties(element, "scale", "distanceDecayMetres", "angleBaseFactor", "angleCosineWeight",
+        EnsureExactProperties(element, "matchSimulation.expectedGoals", "scale", "distanceDecayMetres", "angleBaseFactor", "angleCosineWeight",
             "pressureWeight", "minimum", "maximum", "assistFactors", "situationFactors");
         double D(string name) => ReadDouble(element.GetProperty(name), name);
         var scale = D("scale");
@@ -382,7 +423,7 @@ public sealed class ParamsConfig
     {
         if (element.ValueKind != JsonValueKind.Object)
             throw new InvalidDataException("Invalid parameter configuration: shotResolution must be an object.");
-        EnsureRequiredProperties(element, "distanceBaseMetres", "distancePerPitchUnit", "distanceRandomRangeMetres",
+        EnsureExactProperties(element, "matchSimulation.shotResolution", "distanceBaseMetres", "distancePerPitchUnit", "distanceRandomRangeMetres",
             "distanceMinimumMetres", "angleRandomRangeDegrees", "clearChanceThreshold", "onTargetBase",
             "onTargetXgWeight", "onTargetFinishingWeight", "onTargetMinimum", "onTargetMaximum", "ownGoalProbability");
         double D(string name) => ReadDouble(element.GetProperty(name), name);
@@ -419,7 +460,7 @@ public sealed class ParamsConfig
     {
         if (element.ValueKind != JsonValueKind.Object)
             throw new InvalidDataException("Invalid parameter configuration: tacticalTension must be an object.");
-        EnsureRequiredProperties(element, "effectCap", "i1Severity", "i1PressureEffectivenessPenalty",
+        EnsureExactProperties(element, "matchSimulation.tacticalTension", "effectCap", "i1Severity", "i1PressureEffectivenessPenalty",
             "i1RivalCentralProgressionBonus", "i2Severity", "i2BacklineCoveragePenalty", "i2RivalThroughPassBonus");
         double D(string name) => ReadDouble(element.GetProperty(name), name);
         var cap = D("effectCap");
@@ -444,7 +485,7 @@ public sealed class ParamsConfig
     {
         if (element.ValueKind != JsonValueKind.Object)
             throw new InvalidDataException("Invalid parameter configuration: shotCreation must be an object.");
-        EnsureRequiredProperties(element, "legacyThreshold", "legacyThresholdVariability", "baseShotProbability",
+        EnsureExactProperties(element, "matchSimulation.shotCreation", "legacyThreshold", "legacyThresholdVariability", "baseShotProbability",
             "progressionExponent", "progressionLogCap", "venueProgressionFactor", "pressingFactors", "mentalityFactors", "defensiveLineFactors");
         double D(string name) => ReadDouble(element.GetProperty(name), name);
         var legacyThreshold = D("legacyThreshold");
@@ -767,6 +808,19 @@ public sealed class ParamsConfig
                 throw new InvalidDataException($"Invalid parameter configuration: required property '{name}' is missing.");
     }
 
+    private static void EnsureExactProperties(JsonElement element, string path, params string[] names)
+    {
+        EnsureRequiredProperties(element, names);
+        RejectUnknownProperties(element, path, names);
+    }
+
+    private static void RejectUnknownProperties(JsonElement element, string path, params string[] allowed)
+    {
+        foreach (var property in element.EnumerateObject())
+            if (Array.IndexOf(allowed, property.Name) < 0)
+                throw new InvalidDataException($"Invalid parameter configuration: unknown property '{path}.{property.Name}'.");
+    }
+
     private static void RejectDuplicateProperties(JsonElement element, string path)
     {
         if (element.ValueKind == JsonValueKind.Object)
@@ -1007,7 +1061,7 @@ public sealed class TacticalAiParams
     internal TacticalAiParams(int firstReactionMinute, int secondReactionMinute, int raiseWhenLosingMinimumAggression,
         int lowerWhenWinningMaximumAggression, int doublePressingMinimumAggression, int losingMentalityStepFirst,
         int losingMentalityStepSecond, int losingPressingStep, int losingPressingStepAggressive, int winningMentalityStep,
-        int winningPressingStep, double defaultFormationSuitability)
+        int winningPressingStep, double defaultFormationSuitability, InitialTacticsParams initialTactics)
     {
         FirstReactionMinute = firstReactionMinute; SecondReactionMinute = secondReactionMinute;
         RaiseWhenLosingMinimumAggression = raiseWhenLosingMinimumAggression;
@@ -1017,6 +1071,7 @@ public sealed class TacticalAiParams
         LosingPressingStep = losingPressingStep; LosingPressingStepAggressive = losingPressingStepAggressive;
         WinningMentalityStep = winningMentalityStep; WinningPressingStep = winningPressingStep;
         DefaultFormationSuitability = defaultFormationSuitability;
+        InitialTactics = initialTactics;
     }
     /// <summary>Minute of the first score check; the planner evaluates the score only here and at <see cref="SecondReactionMinute"/>.</summary>
     public int FirstReactionMinute { get; }
@@ -1035,6 +1090,55 @@ public sealed class TacticalAiParams
     public int WinningPressingStep { get; }
     /// <summary>Suitability assumed for an unlocked formation missing from the suitability table.</summary>
     public double DefaultFormationSuitability { get; }
+    /// <summary>Initial-tactics rule by manager profile (GDD 21, "Initial tactics").</summary>
+    public InitialTacticsParams InitialTactics { get; }
+}
+
+/// <summary>
+/// Thresholds of the initial-tactics rule. Provisional, uncalibrated. The attacking index is
+/// aggression + venue bonus + clamp(<see cref="IndexPerOvrPoint"/> x OVR difference, +-<see cref="IndexOvrTermCap"/>).
+/// </summary>
+public sealed class InitialTacticsParams
+{
+    internal InitialTacticsParams(double homeIndexBonus, double awayIndexBonus, double indexPerOvrPoint, double indexOvrTermCap,
+        double mentalityDefensiveBelow, double mentalityAttackingFrom, double pressingMediumFrom, double pressingHighFrom,
+        double pressingGegenpressingFrom, double directnessPerOvrPoint, double directnessOvrTermCap, double passingShortFrom,
+        double passingMixedFrom, double passingDirectFrom, double passingLongFrom, double widthWideFromOvrDifference,
+        double widthNarrowAtOrBelowOvrDifference)
+    {
+        HomeIndexBonus = homeIndexBonus; AwayIndexBonus = awayIndexBonus;
+        IndexPerOvrPoint = indexPerOvrPoint; IndexOvrTermCap = indexOvrTermCap;
+        MentalityDefensiveBelow = mentalityDefensiveBelow; MentalityAttackingFrom = mentalityAttackingFrom;
+        PressingMediumFrom = pressingMediumFrom; PressingHighFrom = pressingHighFrom;
+        PressingGegenpressingFrom = pressingGegenpressingFrom;
+        DirectnessPerOvrPoint = directnessPerOvrPoint; DirectnessOvrTermCap = directnessOvrTermCap;
+        PassingShortFrom = passingShortFrom; PassingMixedFrom = passingMixedFrom;
+        PassingDirectFrom = passingDirectFrom; PassingLongFrom = passingLongFrom;
+        WidthWideFromOvrDifference = widthWideFromOvrDifference;
+        WidthNarrowAtOrBelowOvrDifference = widthNarrowAtOrBelowOvrDifference;
+    }
+    public double HomeIndexBonus { get; }
+    public double AwayIndexBonus { get; }
+    public double IndexPerOvrPoint { get; }
+    public double IndexOvrTermCap { get; }
+    /// <summary>Attacking index strictly below this value gives Defensive mentality.</summary>
+    public double MentalityDefensiveBelow { get; }
+    /// <summary>Attacking index at or above this value gives Attacking mentality.</summary>
+    public double MentalityAttackingFrom { get; }
+    public double PressingMediumFrom { get; }
+    public double PressingHighFrom { get; }
+    public double PressingGegenpressingFrom { get; }
+    public double DirectnessPerOvrPoint { get; }
+    public double DirectnessOvrTermCap { get; }
+    /// <summary>Directness index below <see cref="PassingShortFrom"/> gives VeryShort passing.</summary>
+    public double PassingShortFrom { get; }
+    public double PassingMixedFrom { get; }
+    public double PassingDirectFrom { get; }
+    public double PassingLongFrom { get; }
+    /// <summary>OVR difference at or above this value gives Wide width.</summary>
+    public double WidthWideFromOvrDifference { get; }
+    /// <summary>OVR difference at or below this value gives Narrow width.</summary>
+    public double WidthNarrowAtOrBelowOvrDifference { get; }
 }
 
 public sealed class FitnessParams

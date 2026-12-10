@@ -45,6 +45,10 @@
         "tie_manager_preference": "Formación {formation}: empatada en adecuación de plantilla ({suitability}); desempate por preferencia del entrenador.",
         "tie_formation_code": "Formación {formation}: empatada en adecuación de plantilla ({suitability}); desempate estable por código de formación."
       },
+      "initial": {
+        "home": "Táctica inicial en casa: agresividad {aggression}/100, directividad {directness}/100 y diferencia de OVR {ovrDifference}.",
+        "away": "Táctica inicial fuera de casa: agresividad {aggression}/100, directividad {directness}/100 y diferencia de OVR {ovrDifference}."
+      },
       "reaction": {
         "losing": "Minuto {minute}: va perdiendo; el perfil de agresividad {aggression}/100 aumenta mentalidad y presión.",
         "winning": "Minuto {minute}: va ganando; el perfil prudente (agresividad {aggression}/100) reduce presión y protege espacios."

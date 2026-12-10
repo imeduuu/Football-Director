@@ -202,7 +202,7 @@
     },
     "tacticalAi": {
       "type": "object", "additionalProperties": false,
-      "required": ["firstReactionMinute", "secondReactionMinute", "raiseWhenLosingMinimumAggression", "lowerWhenWinningMaximumAggression", "doublePressingMinimumAggression", "losingMentalityStepFirst", "losingMentalityStepSecond", "losingPressingStep", "losingPressingStepAggressive", "winningMentalityStep", "winningPressingStep", "defaultFormationSuitability"],
+      "required": ["firstReactionMinute", "secondReactionMinute", "raiseWhenLosingMinimumAggression", "lowerWhenWinningMaximumAggression", "doublePressingMinimumAggression", "losingMentalityStepFirst", "losingMentalityStepSecond", "losingPressingStep", "losingPressingStepAggressive", "winningMentalityStep", "winningPressingStep", "defaultFormationSuitability", "initialTactics"],
       "properties": {
         "firstReactionMinute": { "type": "integer", "minimum": 1, "maximum": 90 },
         "secondReactionMinute": { "type": "integer", "minimum": 1, "maximum": 90 },
@@ -215,7 +215,30 @@
         "losingPressingStepAggressive": { "type": "integer", "minimum": 1, "maximum": 3 },
         "winningMentalityStep": { "type": "integer", "minimum": 1, "maximum": 4 },
         "winningPressingStep": { "type": "integer", "minimum": 1, "maximum": 3 },
-        "defaultFormationSuitability": { "type": "number" }
+        "defaultFormationSuitability": { "type": "number" },
+        "initialTactics": {
+          "type": "object", "additionalProperties": false,
+          "required": ["homeIndexBonus", "awayIndexBonus", "indexPerOvrPoint", "indexOvrTermCap", "mentalityDefensiveBelow", "mentalityAttackingFrom", "pressingMediumFrom", "pressingHighFrom", "pressingGegenpressingFrom", "directnessPerOvrPoint", "directnessOvrTermCap", "passingShortFrom", "passingMixedFrom", "passingDirectFrom", "passingLongFrom", "widthWideFromOvrDifference", "widthNarrowAtOrBelowOvrDifference"],
+          "properties": {
+            "homeIndexBonus": { "type": "number", "minimum": -100, "maximum": 100 },
+            "awayIndexBonus": { "type": "number", "minimum": -100, "maximum": 100 },
+            "indexPerOvrPoint": { "type": "number", "minimum": 0, "maximum": 20 },
+            "indexOvrTermCap": { "type": "number", "minimum": 0, "maximum": 100 },
+            "mentalityDefensiveBelow": { "type": "number", "minimum": -100, "maximum": 200 },
+            "mentalityAttackingFrom": { "type": "number", "minimum": -100, "maximum": 200 },
+            "pressingMediumFrom": { "type": "number", "minimum": -100, "maximum": 200 },
+            "pressingHighFrom": { "type": "number", "minimum": -100, "maximum": 200 },
+            "pressingGegenpressingFrom": { "type": "number", "minimum": -100, "maximum": 200 },
+            "directnessPerOvrPoint": { "type": "number", "minimum": 0, "maximum": 20 },
+            "directnessOvrTermCap": { "type": "number", "minimum": 0, "maximum": 100 },
+            "passingShortFrom": { "type": "number", "minimum": -100, "maximum": 200 },
+            "passingMixedFrom": { "type": "number", "minimum": -100, "maximum": 200 },
+            "passingDirectFrom": { "type": "number", "minimum": -100, "maximum": 200 },
+            "passingLongFrom": { "type": "number", "minimum": -100, "maximum": 200 },
+            "widthWideFromOvrDifference": { "type": "number", "minimum": -99, "maximum": 99 },
+            "widthNarrowAtOrBelowOvrDifference": { "type": "number", "minimum": -99, "maximum": 99 }
+          }
+        }
       }
     },
     "matchSimulation": {

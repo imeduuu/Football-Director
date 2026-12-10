@@ -70,6 +70,23 @@ public sealed class LocalizationTests
     }
 
     [Fact]
+    public void InitialTacticsReasonKeysResolveInSpanishCatalogWithNumericVariables()
+    {
+        var localizer = JsonLocalizer.Load("es-CL", Path.Combine(FindRepositoryRoot(), "data", "i18n"), "es");
+        var parameters = ParamsConfig.Load(Path.Combine(AppContext.BaseDirectory, "config", "params.json")).TacticalAi;
+        var planner = new BT.Core.Sim.TacticalDecisionPlanner(parameters);
+
+        var home = planner.ChooseInitialTactics("4-4-2", 50, 40, true, 8.5).Reason;
+        Assert.Equal("tactics.ai.initial.home", home.Key);
+        Assert.Equal("Táctica inicial en casa: agresividad 50/100, directividad 40/100 y diferencia de OVR 8,5.",
+            localizer.Get(home.Key, home.Variables));
+        var away = planner.ChooseInitialTactics("4-4-2", 70, 30, false, -3.5).Reason;
+        Assert.Equal("tactics.ai.initial.away", away.Key);
+        Assert.Equal("Táctica inicial fuera de casa: agresividad 70/100, directividad 30/100 y diferencia de OVR -3,5.",
+            localizer.Get(away.Key, away.Variables));
+    }
+
+    [Fact]
     public void UiCodeDoesNotContainVisibleHardCodedLiterals()
     {
         var sourceRoot = Path.Combine(FindRepositoryRoot(), "src");

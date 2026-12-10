@@ -21,6 +21,10 @@ public sealed class TacticalDecisionPlanner
     public const string ReactionLosingKey = "tactics.ai.reaction.losing";
     /// <summary>Winning reaction. Variables: minute, aggression.</summary>
     public const string ReactionWinningKey = "tactics.ai.reaction.winning";
+    /// <summary>Initial tactics of a home team. Variables: aggression, directness, ovrDifference.</summary>
+    public const string InitialTacticsHomeKey = "tactics.ai.initial.home";
+    /// <summary>Initial tactics of an away team. Variables: aggression, directness, ovrDifference.</summary>
+    public const string InitialTacticsAwayKey = "tactics.ai.initial.away";
 
     private readonly TacticalAiParams _parameters;
 
@@ -63,6 +67,67 @@ public sealed class TacticalDecisionPlanner
             : FormationTieFormationCodeKey;
         return new FormationDecision(selected.Id, new MatchExplanatoryFactor(key,
             new Dictionary<string, object?> { ["formation"] = selected.Id, ["suitability"] = suitability }));
+    }
+
+    /// <summary>
+    /// Chooses the starting tactics of a manager profile (GDD 21, "Initial tactics"). Pure and deterministic: no randomness.
+    /// </summary>
+    /// <param name="formationId">Already chosen formation id; validated by <see cref="MatchTactics"/>.</param>
+    /// <param name="managerAggression">Manager aggression in [0,100].</param>
+    /// <param name="managerDirectness">Manager directness in [0,100].</param>
+    /// <param name="isHomeTeam">Whether the team plays at home.</param>
+    /// <param name="ovrDifference">
+    /// Supplied by the caller; the standard is the mean in-role OVR of the probable XI chosen by LineupSelector,
+    /// own team minus rival. Must be finite.
+    /// </param>
+    /// <remarks>
+    /// The initial mentality is never VeryDefensive or Overload. The defensive line is derived from the pressing
+    /// (LowBlock: Deep; Medium and High: Normal; Gegenpressing: High), which structurally prevents tension I1
+    /// (Gegenpressing with Deep line) and I2 (High line with LowBlock).
+    /// </remarks>
+    public InitialTacticsDecision ChooseInitialTactics(string formationId, int managerAggression, int managerDirectness,
+        bool isHomeTeam, double ovrDifference)
+    {
+        if (managerAggression is < 0 or > 100) throw new ArgumentOutOfRangeException(nameof(managerAggression));
+        if (managerDirectness is < 0 or > 100) throw new ArgumentOutOfRangeException(nameof(managerDirectness));
+        if (!double.IsFinite(ovrDifference)) throw new ArgumentOutOfRangeException(nameof(ovrDifference));
+        var p = _parameters.InitialTactics;
+        var attackingIndex = managerAggression + (isHomeTeam ? p.HomeIndexBonus : p.AwayIndexBonus) +
+            Clamp(p.IndexPerOvrPoint * ovrDifference, -p.IndexOvrTermCap, p.IndexOvrTermCap);
+        var directnessIndex = managerDirectness -
+            Clamp(p.DirectnessPerOvrPoint * ovrDifference, -p.DirectnessOvrTermCap, p.DirectnessOvrTermCap);
+
+        var mentality = attackingIndex < p.MentalityDefensiveBelow ? TacticalMentality.Defensive
+            : attackingIndex >= p.MentalityAttackingFrom ? TacticalMentality.Attacking
+            : TacticalMentality.Balanced;
+        var pressing = attackingIndex < p.PressingMediumFrom ? PressingStyle.LowBlock
+            : attackingIndex < p.PressingHighFrom ? PressingStyle.Medium
+            : attackingIndex < p.PressingGegenpressingFrom ? PressingStyle.High
+            : PressingStyle.Gegenpressing;
+        var line = pressing switch
+        {
+            PressingStyle.LowBlock => DefensiveLine.Deep,
+            PressingStyle.Gegenpressing => DefensiveLine.High,
+            _ => DefensiveLine.Normal
+        };
+        var passing = directnessIndex < p.PassingShortFrom ? PassingStyle.VeryShort
+            : directnessIndex < p.PassingMixedFrom ? PassingStyle.Short
+            : directnessIndex < p.PassingDirectFrom ? PassingStyle.Mixed
+            : directnessIndex < p.PassingLongFrom ? PassingStyle.Direct
+            : PassingStyle.Long;
+        var width = ovrDifference >= p.WidthWideFromOvrDifference ? TeamWidth.Wide
+            : ovrDifference <= p.WidthNarrowAtOrBelowOvrDifference ? TeamWidth.Narrow
+            : TeamWidth.Normal;
+
+        var tactics = new MatchTactics(formationId, mentality, passing, pressing, line, width);
+        return new InitialTacticsDecision(tactics, new MatchExplanatoryFactor(
+            isHomeTeam ? InitialTacticsHomeKey : InitialTacticsAwayKey,
+            new Dictionary<string, object?>
+            {
+                ["aggression"] = managerAggression,
+                ["directness"] = managerDirectness,
+                ["ovrDifference"] = ovrDifference
+            }));
     }
 
     public IReadOnlyList<TacticalChange> PlanReactions(MatchTactics initial, int managerAggression,
@@ -123,12 +188,22 @@ public sealed class TacticalDecisionPlanner
         (PressingStyle)Clamp((int)value - steps, (int)PressingStyle.LowBlock, (int)PressingStyle.Gegenpressing);
     private static int Clamp(int value, int minimum, int maximum) =>
         value < minimum ? minimum : value > maximum ? maximum : value;
+    private static double Clamp(double value, double minimum, double maximum) =>
+        value < minimum ? minimum : value > maximum ? maximum : value;
 }
 
 public sealed class FormationDecision
 {
     internal FormationDecision(string formationId, MatchExplanatoryFactor reason) { FormationId = formationId; Reason = reason; }
     public string FormationId { get; }
+    /// <summary>Localization key and variables explaining the choice; the UI resolves the text.</summary>
+    public MatchExplanatoryFactor Reason { get; }
+}
+
+public sealed class InitialTacticsDecision
+{
+    internal InitialTacticsDecision(MatchTactics tactics, MatchExplanatoryFactor reason) { Tactics = tactics; Reason = reason; }
+    public MatchTactics Tactics { get; }
     /// <summary>Localization key and variables explaining the choice; the UI resolves the text.</summary>
     public MatchExplanatoryFactor Reason { get; }
 }

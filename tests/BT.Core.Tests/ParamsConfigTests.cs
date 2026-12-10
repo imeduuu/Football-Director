@@ -659,6 +659,123 @@ public sealed class ParamsConfigTests
         Assert.Throws<InvalidDataException>(() => ParamsConfig.LoadJson(unknownProperty.ToJsonString()));
     }
 
+    [Fact]
+    public void LoadsProductionInitialTacticsParameters()
+    {
+        var p = ParamsConfig.Load(ParamsPath).TacticalAi.InitialTactics; // Provisional, uncalibrated.
+        Assert.Equal(5, p.HomeIndexBonus);
+        Assert.Equal(-5, p.AwayIndexBonus);
+        Assert.Equal(2, p.IndexPerOvrPoint);
+        Assert.Equal(20, p.IndexOvrTermCap);
+        Assert.Equal(35, p.MentalityDefensiveBelow);
+        Assert.Equal(65, p.MentalityAttackingFrom);
+        Assert.Equal(35, p.PressingMediumFrom);
+        Assert.Equal(65, p.PressingHighFrom);
+        Assert.Equal(90, p.PressingGegenpressingFrom);
+        Assert.Equal(1, p.DirectnessPerOvrPoint);
+        Assert.Equal(10, p.DirectnessOvrTermCap);
+        Assert.Equal(20, p.PassingShortFrom);
+        Assert.Equal(40, p.PassingMixedFrom);
+        Assert.Equal(60, p.PassingDirectFrom);
+        Assert.Equal(80, p.PassingLongFrom);
+        Assert.Equal(5, p.WidthWideFromOvrDifference);
+        Assert.Equal(-5, p.WidthNarrowAtOrBelowOvrDifference);
+    }
+
+    [Theory]
+    [InlineData("mentalityDefensiveBelow", "65")]
+    [InlineData("mentalityDefensiveBelow", "70")]
+    [InlineData("mentalityAttackingFrom", "35")]
+    [InlineData("pressingMediumFrom", "65")]
+    [InlineData("pressingHighFrom", "35")]
+    [InlineData("pressingHighFrom", "90")]
+    [InlineData("pressingGegenpressingFrom", "65")]
+    [InlineData("passingShortFrom", "40")]
+    [InlineData("passingMixedFrom", "20")]
+    [InlineData("passingMixedFrom", "60")]
+    [InlineData("passingDirectFrom", "40")]
+    [InlineData("passingDirectFrom", "80")]
+    [InlineData("passingLongFrom", "60")]
+    [InlineData("widthNarrowAtOrBelowOvrDifference", "5")]
+    [InlineData("widthWideFromOvrDifference", "-5")]
+    [InlineData("indexPerOvrPoint", "-1")]
+    [InlineData("indexOvrTermCap", "-1")]
+    [InlineData("directnessPerOvrPoint", "-1")]
+    [InlineData("directnessOvrTermCap", "-1")]
+    [InlineData("homeIndexBonus", "1e999")]
+    [InlineData("awayIndexBonus", "-1e999")]
+    [InlineData("indexPerOvrPoint", "1e999")]
+    [InlineData("widthWideFromOvrDifference", "\"5\"")]
+    public void RejectsInvalidInitialTacticsParameters(string name, string literal)
+    {
+        var node = JsonNode.Parse(File.ReadAllText(ParamsPath))!;
+        node["tacticalAi"]!["initialTactics"]![name] = JsonNode.Parse(literal);
+        Assert.Throws<InvalidDataException>(() => ParamsConfig.LoadJson(node.ToJsonString()));
+    }
+
+    [Theory]
+    [InlineData("homeIndexBonus")]
+    [InlineData("awayIndexBonus")]
+    [InlineData("indexPerOvrPoint")]
+    [InlineData("indexOvrTermCap")]
+    [InlineData("mentalityDefensiveBelow")]
+    [InlineData("mentalityAttackingFrom")]
+    [InlineData("pressingMediumFrom")]
+    [InlineData("pressingHighFrom")]
+    [InlineData("pressingGegenpressingFrom")]
+    [InlineData("directnessPerOvrPoint")]
+    [InlineData("directnessOvrTermCap")]
+    [InlineData("passingShortFrom")]
+    [InlineData("passingMixedFrom")]
+    [InlineData("passingDirectFrom")]
+    [InlineData("passingLongFrom")]
+    [InlineData("widthWideFromOvrDifference")]
+    [InlineData("widthNarrowAtOrBelowOvrDifference")]
+    public void RejectsMissingInitialTacticsProperty(string name)
+    {
+        var node = JsonNode.Parse(File.ReadAllText(ParamsPath))!;
+        node["tacticalAi"]!["initialTactics"]!.AsObject().Remove(name);
+        Assert.Throws<InvalidDataException>(() => ParamsConfig.LoadJson(node.ToJsonString()));
+    }
+
+    [Fact]
+    public void RejectsMissingOrNonObjectInitialTactics()
+    {
+        var missing = JsonNode.Parse(File.ReadAllText(ParamsPath))!;
+        missing["tacticalAi"]!.AsObject().Remove("initialTactics");
+        Assert.Throws<InvalidDataException>(() => ParamsConfig.LoadJson(missing.ToJsonString()));
+        var notObject = JsonNode.Parse(File.ReadAllText(ParamsPath))!;
+        notObject["tacticalAi"]!["initialTactics"] = 5;
+        Assert.Throws<InvalidDataException>(() => ParamsConfig.LoadJson(notObject.ToJsonString()));
+    }
+
+    [Theory]
+    [InlineData("injuries")]
+    [InlineData("injuries.difficultyMultipliers")]
+    [InlineData("injuries.matchInjury")]
+    [InlineData("matchSimulation")]
+    [InlineData("matchSimulation.playerRating")]
+    [InlineData("matchSimulation.passingStyleMultipliers")]
+    [InlineData("matchSimulation.shotCreation")]
+    [InlineData("matchSimulation.shotCreation.pressingFactors")]
+    [InlineData("matchSimulation.shotCreation.mentalityFactors")]
+    [InlineData("matchSimulation.shotCreation.defensiveLineFactors")]
+    [InlineData("matchSimulation.expectedGoals")]
+    [InlineData("matchSimulation.expectedGoals.assistFactors")]
+    [InlineData("matchSimulation.expectedGoals.situationFactors")]
+    [InlineData("matchSimulation.shotResolution")]
+    [InlineData("matchSimulation.widthFactors")]
+    [InlineData("matchSimulation.tacticalTension")]
+    [InlineData("tacticalAi.initialTactics")]
+    public void RejectsUnknownPropertiesInNestedParameterObjects(string path)
+    {
+        var node = JsonNode.Parse(File.ReadAllText(ParamsPath))!;
+        var target = node;
+        foreach (var segment in path.Split('.')) target = target![segment];
+        target!["notAParameter"] = 1;
+        Assert.Throws<InvalidDataException>(() => ParamsConfig.LoadJson(node.ToJsonString()));
+    }
+
     [Theory]
     [InlineData("maxDailyProbability", "0")]
     [InlineData("maxDailyProbability", "-0.1")]

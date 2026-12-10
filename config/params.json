@@ -189,7 +189,26 @@
     "losingPressingStepAggressive": 2,
     "winningMentalityStep": 1,
     "winningPressingStep": 1,
-    "defaultFormationSuitability": 0
+    "defaultFormationSuitability": 0,
+    "initialTactics": {
+      "homeIndexBonus": 5,
+      "awayIndexBonus": -5,
+      "indexPerOvrPoint": 2,
+      "indexOvrTermCap": 20,
+      "mentalityDefensiveBelow": 35,
+      "mentalityAttackingFrom": 65,
+      "pressingMediumFrom": 35,
+      "pressingHighFrom": 65,
+      "pressingGegenpressingFrom": 90,
+      "directnessPerOvrPoint": 1,
+      "directnessOvrTermCap": 10,
+      "passingShortFrom": 20,
+      "passingMixedFrom": 40,
+      "passingDirectFrom": 60,
+      "passingLongFrom": 80,
+      "widthWideFromOvrDifference": 5,
+      "widthNarrowAtOrBelowOvrDifference": -5
+    }
   },
   "attributeGeneration": {
     "minimum": 1,

@@ -381,4 +381,271 @@ public sealed class TacticalDecisionPlannerTests
     {
         Assert.Throws<ArgumentNullException>(() => new TacticalDecisionPlanner(null!));
     }
+
+    // ---- Initial tactics (GDD 21): attackingIndex = aggression +-5 + clamp(2 x ovrDiff, +-20) ----
+
+    private static MatchTactics Choose(int aggression, int directness, bool home, double ovrDifference) =>
+        Planner.ChooseInitialTactics("4-4-2", aggression, directness, home, ovrDifference).Tactics;
+
+    private static string Describe(MatchTactics t) =>
+        $"{t.Mentality}/{t.Pressing}/{t.DefensiveLine}/{t.Passing}/{t.Width}";
+
+    private static TacticalDecisionPlanner PlannerWith(params (string Name, double Value)[] overrides)
+    {
+        var node = System.Text.Json.Nodes.JsonNode.Parse(File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "config", "params.json")))!;
+        foreach (var (name, value) in overrides) node["tacticalAi"]!["initialTactics"]![name] = value;
+        return new TacticalDecisionPlanner(ParamsConfig.LoadJson(node.ToJsonString()).TacticalAi);
+    }
+
+    public static IEnumerable<object[]> InitialTacticsSweep()
+    {
+        foreach (var home in new[] { true, false })
+            foreach (var directness in new[] { 0, 25, 50, 75, 100 })
+                yield return new object[] { home, directness };
+    }
+
+    [Theory]
+    // (aggression 20, directness 70)
+    [InlineData(20, 70, true, 8.0, "Balanced/Medium/Normal/Direct/Wide")]
+    [InlineData(20, 70, true, 0.0, "Defensive/LowBlock/Deep/Direct/Normal")]
+    [InlineData(20, 70, false, 0.0, "Defensive/LowBlock/Deep/Direct/Normal")]
+    [InlineData(20, 70, false, -8.0, "Defensive/LowBlock/Deep/Direct/Narrow")]
+    // (50, 50)
+    [InlineData(50, 50, true, 8.0, "Attacking/High/Normal/Mixed/Wide")]
+    [InlineData(50, 50, true, 0.0, "Balanced/Medium/Normal/Mixed/Normal")]
+    [InlineData(50, 50, false, 0.0, "Balanced/Medium/Normal/Mixed/Normal")]
+    [InlineData(50, 50, false, -8.0, "Defensive/LowBlock/Deep/Mixed/Narrow")]
+    // (68, 30)
+    [InlineData(68, 30, true, 8.0, "Attacking/High/Normal/Short/Wide")]
+    [InlineData(68, 30, true, 0.0, "Attacking/High/Normal/Short/Normal")]
+    [InlineData(68, 30, false, 0.0, "Balanced/Medium/Normal/Short/Normal")]
+    [InlineData(68, 30, false, -8.0, "Balanced/Medium/Normal/Short/Narrow")]
+    // (85, 55)
+    [InlineData(85, 55, true, 8.0, "Attacking/Gegenpressing/High/Mixed/Wide")]
+    [InlineData(85, 55, true, 0.0, "Attacking/Gegenpressing/High/Mixed/Normal")]
+    [InlineData(85, 55, false, 0.0, "Attacking/High/Normal/Mixed/Normal")]
+    [InlineData(85, 55, false, -8.0, "Balanced/Medium/Normal/Direct/Narrow")]
+    public void InitialTacticsMatchApprovedExampleTable(int aggression, int directness, bool home, double ovrDifference,
+        string expected)
+    {
+        var decision = Planner.ChooseInitialTactics("4-3-3", aggression, directness, home, ovrDifference);
+        Assert.Equal(expected, Describe(decision.Tactics));
+        Assert.Equal("4-3-3", decision.Tactics.FormationId);
+        Assert.Equal(home ? "tactics.ai.initial.home" : "tactics.ai.initial.away", decision.Reason.Key);
+        Assert.Equal(aggression, Assert.IsType<int>(decision.Reason.Variables["aggression"]));
+        Assert.Equal(directness, Assert.IsType<int>(decision.Reason.Variables["directness"]));
+        Assert.Equal(ovrDifference, Assert.IsType<double>(decision.Reason.Variables["ovrDifference"]));
+    }
+
+    [Theory]
+    [MemberData(nameof(InitialTacticsSweep))]
+    public void InitialTacticsNeverUseVeryDefensiveOrOverloadMentality(bool home, int directness)
+    {
+        for (var aggression = 0; aggression <= 100; aggression++)
+            for (var ovr = -40.0; ovr <= 40.0; ovr += 0.5)
+            {
+                var m = Choose(aggression, directness, home, ovr).Mentality;
+                Assert.True(m is TacticalMentality.Defensive or TacticalMentality.Balanced or TacticalMentality.Attacking,
+                    $"aggr {aggression} dir {directness} home {home} ovr {ovr}: {m}");
+            }
+    }
+
+    [Theory]
+    [MemberData(nameof(InitialTacticsSweep))]
+    public void InitialTacticsNeverProduceTensionI1OrI2(bool home, int directness)
+    {
+        var config = ParamsConfig.Load(Path.Combine(AppContext.BaseDirectory, "config", "params.json"));
+        for (var aggression = 0; aggression <= 100; aggression++)
+            for (var ovr = -40.0; ovr <= 40.0; ovr += 0.5)
+            {
+                var t = Choose(aggression, directness, home, ovr);
+                var context = $"aggr {aggression} dir {directness} home {home} ovr {ovr}: {Describe(t)}";
+                Assert.False(t.Pressing == PressingStyle.Gegenpressing && t.DefensiveLine == DefensiveLine.Deep, context);
+                Assert.False(t.Pressing == PressingStyle.LowBlock && t.DefensiveLine == DefensiveLine.High, context);
+                Assert.True(SimulationFormulas.CalculateTacticalTension(t, config).Alerts.Count == 0, context);
+            }
+    }
+
+    [Fact]
+    public void InitialTacticsAreDeterministic()
+    {
+        var other = new TacticalDecisionPlanner(Parameters);
+        foreach (var (aggression, directness, home, ovr) in new[] { (20, 70, true, 8.0), (85, 55, false, -8.3), (50, 50, true, 0.0) })
+        {
+            var a = Planner.ChooseInitialTactics("4-4-2", aggression, directness, home, ovr);
+            foreach (var b in new[] { Planner.ChooseInitialTactics("4-4-2", aggression, directness, home, ovr),
+                other.ChooseInitialTactics("4-4-2", aggression, directness, home, ovr) })
+            {
+                Assert.Equal(Describe(a.Tactics), Describe(b.Tactics));
+                Assert.Equal(a.Reason.Key, b.Reason.Key);
+                Assert.Equal(a.Reason.Variables.OrderBy(v => v.Key).ToArray(), b.Reason.Variables.OrderBy(v => v.Key).ToArray());
+            }
+        }
+    }
+
+    [Theory]
+    // name, new value, aggression, directness, home, ovrDifference, expected under the modified params
+    [InlineData("homeIndexBonus", 15.0, 20, 50, true, 0.0, "Balanced/Medium/Normal/Mixed/Normal")]
+    [InlineData("awayIndexBonus", 10.0, 30, 50, false, 0.0, "Balanced/Medium/Normal/Mixed/Normal")]
+    [InlineData("indexPerOvrPoint", 0.0, 50, 50, true, 8.0, "Balanced/Medium/Normal/Mixed/Wide")]
+    [InlineData("indexOvrTermCap", 0.0, 50, 50, true, 8.0, "Balanced/Medium/Normal/Mixed/Wide")]
+    [InlineData("mentalityDefensiveBelow", 50.0, 40, 50, true, 0.0, "Defensive/Medium/Normal/Mixed/Normal")]
+    [InlineData("mentalityAttackingFrom", 80.0, 70, 50, true, 0.0, "Balanced/High/Normal/Mixed/Normal")]
+    [InlineData("pressingMediumFrom", 50.0, 40, 50, true, 0.0, "Balanced/LowBlock/Deep/Mixed/Normal")]
+    [InlineData("pressingHighFrom", 80.0, 70, 50, true, 0.0, "Attacking/Medium/Normal/Mixed/Normal")]
+    [InlineData("pressingGegenpressingFrom", 70.0, 70, 50, true, 0.0, "Attacking/Gegenpressing/High/Mixed/Normal")]
+    [InlineData("directnessPerOvrPoint", 0.0, 50, 45, true, 8.0, "Attacking/High/Normal/Mixed/Wide")]
+    [InlineData("directnessOvrTermCap", 0.0, 50, 45, true, 8.0, "Attacking/High/Normal/Mixed/Wide")]
+    [InlineData("passingShortFrom", 10.0, 50, 15, true, 0.0, "Balanced/Medium/Normal/Short/Normal")]
+    [InlineData("passingMixedFrom", 50.0, 50, 45, true, 0.0, "Balanced/Medium/Normal/Short/Normal")]
+    [InlineData("passingDirectFrom", 70.0, 50, 65, true, 0.0, "Balanced/Medium/Normal/Mixed/Normal")]
+    [InlineData("passingLongFrom", 70.0, 50, 75, true, 0.0, "Balanced/Medium/Normal/Long/Normal")]
+    [InlineData("widthWideFromOvrDifference", 10.0, 50, 50, true, 8.0, "Attacking/High/Normal/Mixed/Normal")]
+    [InlineData("widthNarrowAtOrBelowOvrDifference", -10.0, 50, 50, false, -8.0, "Defensive/LowBlock/Deep/Mixed/Normal")]
+    public void InitialTacticsThresholdsComeFromParameters(string name, double value, int aggression, int directness,
+        bool home, double ovrDifference, string expected)
+    {
+        var baseline = Describe(Choose(aggression, directness, home, ovrDifference));
+        Assert.NotEqual(expected, baseline); // The row only proves something if production values behave differently.
+        var modified = PlannerWith((name, value)).ChooseInitialTactics("4-4-2", aggression, directness, home, ovrDifference);
+        Assert.Equal(expected, Describe(modified.Tactics));
+    }
+
+    [Theory]
+    [InlineData(-1, 50, 0.0)]
+    [InlineData(101, 50, 0.0)]
+    [InlineData(50, -1, 0.0)]
+    [InlineData(50, 101, 0.0)]
+    [InlineData(50, 50, double.NaN)]
+    [InlineData(50, 50, double.PositiveInfinity)]
+    [InlineData(50, 50, double.NegativeInfinity)]
+    public void InitialTacticsRejectInvalidInputs(int aggression, int directness, double ovrDifference)
+    {
+        Assert.Throws<ArgumentOutOfRangeException>(() => Planner.ChooseInitialTactics("4-4-2", aggression, directness, true, ovrDifference));
+        Assert.Throws<ArgumentOutOfRangeException>(() => Planner.ChooseInitialTactics("4-4-2", aggression, directness, false, ovrDifference));
+    }
+
+    [Fact]
+    public void InitialTacticsAcceptInclusiveInputBounds()
+    {
+        Assert.NotNull(Choose(0, 0, true, 0));
+        Assert.NotNull(Choose(100, 100, false, 0));
+    }
+
+    // Home bonus +5 and ovrDifference 0 put the index at aggression + 5; away at aggression - 5.
+    [Theory]
+    [InlineData(30, "Balanced")]
+    [InlineData(29, "Defensive")]
+    [InlineData(60, "Attacking")]
+    [InlineData(59, "Balanced")]
+    public void InitialMentalityBoundariesAt35And65(int aggression, string expected) =>
+        Assert.Equal(expected, Choose(aggression, 50, true, 0).Mentality.ToString());
+
+    [Theory]
+    [InlineData(40, "Balanced")] // away: index 35 exactly
+    [InlineData(39, "Defensive")] // 34
+    [InlineData(70, "Attacking")] // 65
+    [InlineData(69, "Balanced")] // 64
+    public void InitialMentalityBoundariesUseAwayPenalty(int aggression, string expected) =>
+        Assert.Equal(expected, Choose(aggression, 50, false, 0).Mentality.ToString());
+
+    [Theory]
+    [InlineData(34.5, "Defensive")] // fractional index via the OVR term: 30 + 5 - 0.5
+    [InlineData(35.0, "Balanced")]
+    [InlineData(64.5, "Balanced")]
+    [InlineData(65.0, "Attacking")]
+    public void InitialMentalityBoundariesWithFractionalOvrTerm(double index, string expected)
+    {
+        var whole = (int)Math.Floor(index); // Home: whole - 5 + 5 + 2 x ovr == index, with ovr in [0, 0.5).
+        Assert.Equal(expected, Choose(whole - 5, 50, true, (index - whole) / 2).Mentality.ToString());
+    }
+
+    [Theory]
+    [InlineData(30, "Medium")]
+    [InlineData(29, "LowBlock")]
+    [InlineData(60, "High")]
+    [InlineData(59, "Medium")]
+    [InlineData(85, "Gegenpressing")]
+    [InlineData(84, "High")]
+    public void InitialPressingBoundariesAt35And65And90(int aggression, string expected) =>
+        Assert.Equal(expected, Choose(aggression, 50, true, 0).Pressing.ToString());
+
+    [Theory]
+    [InlineData(34.5, "LowBlock", "Deep")]
+    [InlineData(35.0, "Medium", "Normal")]
+    [InlineData(64.5, "Medium", "Normal")]
+    [InlineData(65.0, "High", "Normal")]
+    [InlineData(89.5, "High", "Normal")]
+    [InlineData(90.0, "Gegenpressing", "High")]
+    public void InitialPressingAndLineBoundariesWithFractionalIndex(double index, string pressing, string line)
+    {
+        var whole = (int)Math.Floor(index);
+        var t = Choose(whole - 5, 50, true, (index - whole) / 2);
+        Assert.Equal(pressing, t.Pressing.ToString());
+        Assert.Equal(line, t.DefensiveLine.ToString());
+    }
+
+    [Theory]
+    [InlineData(20, "Short")]
+    [InlineData(19, "VeryShort")]
+    [InlineData(40, "Mixed")]
+    [InlineData(39, "Short")]
+    [InlineData(60, "Direct")]
+    [InlineData(59, "Mixed")]
+    [InlineData(80, "Long")]
+    [InlineData(79, "Direct")]
+    public void InitialPassingBoundariesAt20And40And60And80(int directness, string expected) =>
+        Assert.Equal(expected, Choose(50, directness, true, 0).Passing.ToString());
+
+    [Theory]
+    [InlineData(20, 0.5, "VeryShort")] // 20 - 0.5 = 19.5
+    [InlineData(20, -0.5, "Short")] // 20.5
+    [InlineData(40, 0.5, "Short")]
+    [InlineData(60, 0.5, "Mixed")]
+    [InlineData(80, 0.5, "Direct")]
+    [InlineData(80, -0.5, "Long")]
+    public void InitialPassingBoundariesWithFractionalDirectnessIndex(int directness, double ovr, string expected) =>
+        Assert.Equal(expected, Choose(50, directness, true, ovr).Passing.ToString());
+
+    [Theory]
+    [InlineData(5.0, "Wide")]
+    [InlineData(4.99, "Normal")]
+    [InlineData(-5.0, "Narrow")]
+    [InlineData(-4.99, "Normal")]
+    [InlineData(0.0, "Normal")]
+    public void InitialWidthBoundariesAtPlusMinusFive(double ovr, string expected) =>
+        Assert.Equal(expected, Choose(50, 50, true, ovr).Width.ToString());
+
+    [Fact]
+    public void InitialAttackingIndexOvrTermClampsAtPlusMinus20()
+    {
+        // Home, aggression 40: index 45 + clamp(2 x ovr, +-20). ovr +10 reaches the cap exactly (65).
+        var atCap = Choose(40, 50, true, 10);
+        var beyondCap = Choose(40, 50, true, 40);
+        Assert.Equal((TacticalMentality.Attacking, PressingStyle.High), (atCap.Mentality, atCap.Pressing));
+        // Without the clamp the index would be 125 and the pressing Gegenpressing.
+        Assert.Equal((atCap.Mentality, atCap.Pressing, atCap.DefensiveLine), (beyondCap.Mentality, beyondCap.Pressing, beyondCap.DefensiveLine));
+
+        // Away, aggression 60: index 55 + clamp(...). ovr -10 reaches -20 (35, Balanced/Medium).
+        var lowCap = Choose(60, 50, false, -10);
+        var belowCap = Choose(60, 50, false, -40);
+        Assert.Equal((TacticalMentality.Balanced, PressingStyle.Medium), (lowCap.Mentality, lowCap.Pressing));
+        // Without the clamp the index would be -25 and the team Defensive/LowBlock.
+        Assert.Equal((lowCap.Mentality, lowCap.Pressing, lowCap.DefensiveLine), (belowCap.Mentality, belowCap.Pressing, belowCap.DefensiveLine));
+        // Just inside the cap the term still grows: ovr +9.5 gives 64 (Medium), +10 gives 65 (High) for home aggression 40.
+        Assert.Equal(PressingStyle.Medium, Choose(40, 50, true, 9.5).Pressing);
+    }
+
+    [Fact]
+    public void InitialDirectnessOvrTermClampsAtPlusMinus10()
+    {
+        // directness 50: ovr +10 -> 40 (Mixed, cap). Unclamped ovr +30 would give 20 (Short).
+        Assert.Equal(PassingStyle.Mixed, Choose(50, 50, true, 10).Passing);
+        Assert.Equal(PassingStyle.Mixed, Choose(50, 50, true, 30).Passing);
+        // directness 55: ovr -10 -> 65 (Direct, cap). Unclamped ovr -30 would give 85 (Long).
+        Assert.Equal(PassingStyle.Direct, Choose(55, 55, true, -10).Passing);
+        Assert.Equal(PassingStyle.Direct, Choose(55, 55, true, -30).Passing);
+        // Inside the cap the term is linear (1 per OVR point): 49 - 10 = 39 (Short).
+        Assert.Equal(PassingStyle.Short, Choose(49, 49, true, 10).Passing); // 49 - 10 = 39
+    }
 }
