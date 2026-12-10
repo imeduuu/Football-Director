@@ -141,7 +141,7 @@ public static class SimulationFormulas
             var severity = p.I1Severity;
             pressureEffectiveness -= p.I1PressureEffectivenessPenalty * severity;
             centralProgression += p.I1RivalCentralProgressionBonus * severity;
-            alerts.Add("Tensión táctica: I1 — gegenpressing con línea muy atrás.");
+            alerts.Add(TacticalTension.I1AlertKey);
         }
 
         // I2: an advanced line paired with a low block (severity from config; Slice default 0.5).
@@ -150,7 +150,7 @@ public static class SimulationFormulas
             var severity = p.I2Severity;
             backlineCoverage -= p.I2BacklineCoveragePenalty * severity;
             throughPass += p.I2RivalThroughPassBonus * severity;
-            alerts.Add("Tensión táctica: I2 — línea adelantada con bloque bajo.");
+            alerts.Add(TacticalTension.I2AlertKey);
         }
 
         // Keep each intermediate variable within the GDD's 12% cumulative relative-effect budget.

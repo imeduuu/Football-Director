@@ -22,9 +22,14 @@ public enum PressingStyle { LowBlock, Medium, High, Gegenpressing }
 public enum DefensiveLine { Deep, Normal, High }
 public enum TeamWidth { Narrow, Normal, Wide }
 
-/// <summary>Intermediate tactical effects and UI alerts derived from Slice tactics.</summary>
+/// <summary>Intermediate tactical effects and UI alert localization keys derived from Slice tactics.</summary>
 public sealed class TacticalTension
 {
+    /// <summary>Localization key of the I1 alert (gegenpressing with a deep line, GDD 6.4).</summary>
+    public const string I1AlertKey = "match.tactics.tension.i1";
+    /// <summary>Localization key of the I2 alert (advanced line with a low block, GDD 6.4).</summary>
+    public const string I2AlertKey = "match.tactics.tension.i2";
+
     internal TacticalTension(double pressureEffectivenessMultiplier, double centralProgressionMultiplier,
         double backlineCoverageMultiplier, double throughPassMultiplier, IReadOnlyList<string> alerts)
     {
@@ -39,6 +44,7 @@ public sealed class TacticalTension
     public double CentralProgressionMultiplier { get; }
     public double BacklineCoverageMultiplier { get; }
     public double ThroughPassMultiplier { get; }
+    /// <summary>Localization keys of the active tension alerts; the UI resolves the text.</summary>
     public IReadOnlyList<string> Alerts { get; }
 }
 

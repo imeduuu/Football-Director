@@ -319,6 +319,110 @@ public sealed class SimulationFormulasTests
         Assert.Equal(1.0, neutral.ThroughPassMultiplier);
     }
 
+    [Fact]
+    public void TacticalTensionScalesEachEffectBySeverity()
+    {
+        // GDD 6.4: effect = magnitude at s = 1 × severity s.
+        foreach (var severity in new[] { 1.0, 0.75, 0.5, 0.25, 0.0 })
+        {
+            var parameters = TensionParams(("i1Severity", severity), ("i2Severity", severity));
+            var i1 = Tension(PressingStyle.Gegenpressing, DefensiveLine.Deep, parameters);
+            Assert.Equal(1.0 - 0.08 * severity, i1.PressureEffectivenessMultiplier, 12);
+            Assert.Equal(1.0 + 0.06 * severity, i1.CentralProgressionMultiplier, 12);
+            Assert.Equal(1.0, i1.BacklineCoverageMultiplier);
+            Assert.Equal(1.0, i1.ThroughPassMultiplier);
+
+            var i2 = Tension(PressingStyle.LowBlock, DefensiveLine.High, parameters);
+            Assert.Equal(1.0 - 0.08 * severity, i2.BacklineCoverageMultiplier, 12);
+            Assert.Equal(1.0 + 0.08 * severity, i2.ThroughPassMultiplier, 12);
+            Assert.Equal(1.0, i2.PressureEffectivenessMultiplier);
+            Assert.Equal(1.0, i2.CentralProgressionMultiplier);
+        }
+    }
+
+    [Fact]
+    public void TacticalTensionUsesSliceSeveritiesFromConfig()
+    {
+        // Slice defaults: I1 s = 0.75 and I2 s = 0.5 (GDD 6.4 / 18.2), read from params.json.
+        var tension = LoadParams().MatchSimulation.TacticalTension;
+        Assert.Equal(0.75, tension.I1Severity);
+        Assert.Equal(0.5, tension.I2Severity);
+        var i1 = Tension(PressingStyle.Gegenpressing, DefensiveLine.Deep);
+        Assert.Equal(1.0 - 0.08 * 0.75, i1.PressureEffectivenessMultiplier, 12);
+        Assert.Equal(1.0 + 0.06 * 0.75, i1.CentralProgressionMultiplier, 12);
+        var i2 = Tension(PressingStyle.LowBlock, DefensiveLine.High);
+        Assert.Equal(1.0 - 0.08 * 0.5, i2.BacklineCoverageMultiplier, 12);
+        Assert.Equal(1.0 + 0.08 * 0.5, i2.ThroughPassMultiplier, 12);
+    }
+
+    [Fact]
+    public void TacticalTensionCapsCumulativeEffectAtTwelvePercentPerVariable()
+    {
+        // GDD 6.4: the cumulative effect on one intermediate variable never exceeds 12% relative.
+        var parameters = TensionParams(("i1Severity", 1.0), ("i2Severity", 1.0),
+            ("i1PressureEffectivenessPenalty", 0.5), ("i1RivalCentralProgressionBonus", 0.3),
+            ("i2BacklineCoveragePenalty", 0.2), ("i2RivalThroughPassBonus", 0.9));
+        Assert.Equal(0.12, parameters.MatchSimulation.TacticalTension.EffectCap);
+
+        var i1 = Tension(PressingStyle.Gegenpressing, DefensiveLine.Deep, parameters);
+        Assert.Equal(0.88, i1.PressureEffectivenessMultiplier, 12);
+        Assert.Equal(1.12, i1.CentralProgressionMultiplier, 12);
+        var i2 = Tension(PressingStyle.LowBlock, DefensiveLine.High, parameters);
+        Assert.Equal(0.88, i2.BacklineCoverageMultiplier, 12);
+        Assert.Equal(1.12, i2.ThroughPassMultiplier, 12);
+
+        // Exactly at the cap stays unchanged; the cap itself comes from config.
+        var atCap = Tension(PressingStyle.Gegenpressing, DefensiveLine.Deep,
+            TensionParams(("i1Severity", 1.0), ("i1PressureEffectivenessPenalty", 0.12)));
+        Assert.Equal(0.88, atCap.PressureEffectivenessMultiplier, 12);
+        var tighter = Tension(PressingStyle.LowBlock, DefensiveLine.High,
+            TensionParams(("effectCap", 0.05), ("i2Severity", 1.0)));
+        Assert.Equal(0.95, tighter.BacklineCoverageMultiplier, 12);
+        Assert.Equal(1.05, tighter.ThroughPassMultiplier, 12);
+    }
+
+    [Fact]
+    public void TacticalTensionEmitsNoAlertWithoutIncompatibility()
+    {
+        foreach (var pressing in Enum.GetValues<PressingStyle>())
+        foreach (var line in Enum.GetValues<DefensiveLine>())
+        {
+            var tension = Tension(pressing, line);
+            var isI1 = pressing == PressingStyle.Gegenpressing && line == DefensiveLine.Deep;
+            var isI2 = pressing == PressingStyle.LowBlock && line == DefensiveLine.High;
+            if (isI1) Assert.Equal(new[] { TacticalTension.I1AlertKey }, tension.Alerts);
+            else if (isI2) Assert.Equal(new[] { TacticalTension.I2AlertKey }, tension.Alerts);
+            else
+            {
+                Assert.Empty(tension.Alerts);
+                Assert.Equal(1.0, tension.PressureEffectivenessMultiplier);
+                Assert.Equal(1.0, tension.CentralProgressionMultiplier);
+                Assert.Equal(1.0, tension.BacklineCoverageMultiplier);
+                Assert.Equal(1.0, tension.ThroughPassMultiplier);
+            }
+        }
+    }
+
+    [Fact]
+    public void TacticalTensionAlertsAreLocalizationKeysOnly()
+    {
+        Assert.Equal("match.tactics.tension.i1", TacticalTension.I1AlertKey);
+        Assert.Equal("match.tactics.tension.i2", TacticalTension.I2AlertKey);
+        Assert.Equal(new[] { "match.tactics.tension.i1" }, Tension(PressingStyle.Gegenpressing, DefensiveLine.Deep).Alerts);
+        Assert.Equal(new[] { "match.tactics.tension.i2" }, Tension(PressingStyle.LowBlock, DefensiveLine.High).Alerts);
+    }
+
+    private static ParamsConfig TensionParams(params (string Name, double Value)[] overrides)
+    {
+        var adjusted = JsonNode.Parse(File.ReadAllText(ParamsPath))!;
+        foreach (var (name, value) in overrides) adjusted["matchSimulation"]!["tacticalTension"]![name] = value;
+        return ParamsConfig.LoadJson(adjusted.ToJsonString());
+    }
+
+    private static TacticalTension Tension(PressingStyle pressing, DefensiveLine line, ParamsConfig parameters) =>
+        SimulationFormulas.CalculateTacticalTension(new MatchTactics("4-4-2", TacticalMentality.Balanced,
+            PassingStyle.Mixed, pressing, line, TeamWidth.Normal), parameters);
+
     private static double ExpectedGoals(ShotOpportunity opportunity) => SimulationFormulas.CalculateExpectedGoals(opportunity, LoadParams());
 
     private static TacticalTension Tension(PressingStyle pressing, DefensiveLine line) =>

@@ -25,6 +25,15 @@ public sealed class LocalizationTests
     }
 
     [Fact]
+    public void TacticalTensionAlertKeysResolveInSpanishCatalog()
+    {
+        var localizer = JsonLocalizer.Load("es-CL", Path.Combine(FindRepositoryRoot(), "data", "i18n"), "es");
+
+        Assert.Equal("Tensión táctica: I1 — gegenpressing con línea muy atrás.", localizer.Get(BT.Core.Sim.TacticalTension.I1AlertKey));
+        Assert.Equal("Tensión táctica: I2 — línea adelantada con bloque bajo.", localizer.Get(BT.Core.Sim.TacticalTension.I2AlertKey));
+    }
+
+    [Fact]
     public void UiCodeDoesNotContainVisibleHardCodedLiterals()
     {
         var sourceRoot = Path.Combine(FindRepositoryRoot(), "src");

@@ -13,6 +13,12 @@
     }
   },
   "match": {
+    "tactics": {
+      "tension": {
+        "i1": "Tensión táctica: I1 — gegenpressing con línea muy atrás.",
+        "i2": "Tensión táctica: I2 — línea adelantada con bloque bajo."
+      }
+    },
     "factors": {
       "xg_advantage": "{team} creó las ocasiones de mayor calidad",
       "balanced_chances": "El partido tuvo ocasiones de calidad equilibrada",
