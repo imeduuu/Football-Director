@@ -1,7 +1,7 @@
 ﻿{
-  "version": "1.4.0",
+  "version": "1.5.0",
   "worldGeneration": {
-    "generatorVersion": "1.4.0",
+    "generatorVersion": "1.5.0",
     "squadSize": 25,
     "country": "Lumenia",
     "nationality": "Lumenia",
@@ -19,13 +19,13 @@
     "concentrationWarningThreshold": 0.2
   },
   "squadGeneration": {
-    "minimumBandCoverage": 0.8,
+    "minimumBandCoverage": 0.7,
     "maxAttempts": 40,
     "reputationMeanShift": 0.04,
     "divisionMeanShift": 0.5,
     "referenceReputation": 50.5,
     "referenceDivisionLevel": 2,
-    "referenceOvr": 60,
+    "referenceOvr": 60.55,
     "compositions": [
       { "size": 18, "goalkeepers": 2, "defenders": 6, "midfielders": 6, "forwards": 4 },
       { "size": 19, "goalkeepers": 2, "defenders": 6, "midfielders": 6, "forwards": 5 },

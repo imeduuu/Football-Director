@@ -4,9 +4,9 @@
   "warnings": [],
   "metadata": {
     "seed": "42",
-    "generatorVersion": "1.4.0",
-    "paramsVersion": "1.4.0",
-    "paramsSha256": "8f2b038cd41265e197248ca6ae4ac5aa8e7e9a3ef8ea92ec38514126bc04a26f",
+    "generatorVersion": "1.5.0",
+    "paramsVersion": "1.5.0",
+    "paramsSha256": "b619c17df8cc11a26d70448b33618db010b0c11724e5fb17ed1ca1b46b6145ea",
     "clubPoolVersion": "lumenia-clubs-1.0.0",
     "namePoolVersion": "1.0.0",
     "clubs": 10,
@@ -18,10 +18,13 @@
       "profile": "Favorite",
       "players": 25,
       "meanAge": 26,
-      "meanOvr": 70.2,
+      "meanOvr": 70.56,
       "formation": "4-3-3",
       "starterBandCoverage": 0.8181818181818182,
-      "benchBandCoverage": 0.8571428571428571,
+      "benchBandCoverage": 0.7142857142857143,
+      "bandTargetsMet": true,
+      "attempts": 1,
+      "selectedAttempt": 1,
       "positions": {
         "Goalkeeper": 3,
         "CentreBack": 7,
@@ -34,7 +37,7 @@
         "RightWinger": 1,
         "Striker": 5
       },
-      "payroll": 14604,
+      "payroll": 13595,
       "highTalent": 0
     },
     {
@@ -42,10 +45,13 @@
       "profile": "UpperHalf",
       "players": 25,
       "meanAge": 26,
-      "meanOvr": 65.6,
+      "meanOvr": 65.04,
       "formation": "4-4-2",
       "starterBandCoverage": 0.8181818181818182,
-      "benchBandCoverage": 0.8571428571428571,
+      "benchBandCoverage": 0.7142857142857143,
+      "bandTargetsMet": true,
+      "attempts": 1,
+      "selectedAttempt": 1,
       "positions": {
         "Goalkeeper": 3,
         "CentreBack": 7,
@@ -58,7 +64,7 @@
         "RightWinger": 1,
         "Striker": 5
       },
-      "payroll": 13862,
+      "payroll": 15012,
       "highTalent": 0
     },
     {
@@ -66,10 +72,13 @@
       "profile": "LowerHalf",
       "players": 25,
       "meanAge": 26,
-      "meanOvr": 59.2,
+      "meanOvr": 59.88,
       "formation": "4-4-2",
-      "starterBandCoverage": 0.8181818181818182,
-      "benchBandCoverage": 0.9285714285714286,
+      "starterBandCoverage": 0.7272727272727273,
+      "benchBandCoverage": 1,
+      "bandTargetsMet": true,
+      "attempts": 1,
+      "selectedAttempt": 1,
       "positions": {
         "Goalkeeper": 3,
         "CentreBack": 7,
@@ -82,7 +91,7 @@
         "RightWinger": 1,
         "Striker": 5
       },
-      "payroll": 14122,
+      "payroll": 12599,
       "highTalent": 0
     },
     {
@@ -90,10 +99,13 @@
       "profile": "RelegationCandidate",
       "players": 25,
       "meanAge": 26,
-      "meanOvr": 56.6,
-      "formation": "4-4-2",
+      "meanOvr": 55,
+      "formation": "4-3-3",
       "starterBandCoverage": 0.8181818181818182,
-      "benchBandCoverage": 0.8571428571428571,
+      "benchBandCoverage": 0.9285714285714286,
+      "bandTargetsMet": true,
+      "attempts": 1,
+      "selectedAttempt": 1,
       "positions": {
         "Goalkeeper": 3,
         "CentreBack": 7,
@@ -106,7 +118,7 @@
         "RightWinger": 1,
         "Striker": 5
       },
-      "payroll": 13869,
+      "payroll": 14006,
       "highTalent": 0
     },
     {
@@ -114,10 +126,13 @@
       "profile": "UpperHalf",
       "players": 25,
       "meanAge": 26,
-      "meanOvr": 65.6,
-      "formation": "4-3-3",
-      "starterBandCoverage": 0.9090909090909091,
-      "benchBandCoverage": 0.8571428571428571,
+      "meanOvr": 65.48,
+      "formation": "4-4-2",
+      "starterBandCoverage": 0.7272727272727273,
+      "benchBandCoverage": 0.9285714285714286,
+      "bandTargetsMet": true,
+      "attempts": 3,
+      "selectedAttempt": 3,
       "positions": {
         "Goalkeeper": 3,
         "CentreBack": 7,
@@ -130,7 +145,7 @@
         "RightWinger": 1,
         "Striker": 5
       },
-      "payroll": 13888,
+      "payroll": 13858,
       "highTalent": 0
     },
     {
@@ -138,10 +153,13 @@
       "profile": "LowerHalf",
       "players": 25,
       "meanAge": 26,
-      "meanOvr": 59.6,
+      "meanOvr": 60.32,
       "formation": "4-4-2",
-      "starterBandCoverage": 0.8181818181818182,
+      "starterBandCoverage": 0.7272727272727273,
       "benchBandCoverage": 0.9285714285714286,
+      "bandTargetsMet": true,
+      "attempts": 1,
+      "selectedAttempt": 1,
       "positions": {
         "Goalkeeper": 3,
         "CentreBack": 7,
@@ -154,7 +172,7 @@
         "RightWinger": 1,
         "Striker": 5
       },
-      "payroll": 12445,
+      "payroll": 12635,
       "highTalent": 0
     },
     {
@@ -162,10 +180,13 @@
       "profile": "Favorite",
       "players": 25,
       "meanAge": 26,
-      "meanOvr": 70.28,
+      "meanOvr": 70.4,
       "formation": "4-4-2",
-      "starterBandCoverage": 0.8181818181818182,
-      "benchBandCoverage": 0.8571428571428571,
+      "starterBandCoverage": 0.7272727272727273,
+      "benchBandCoverage": 0.7142857142857143,
+      "bandTargetsMet": true,
+      "attempts": 20,
+      "selectedAttempt": 20,
       "positions": {
         "Goalkeeper": 3,
         "CentreBack": 7,
@@ -178,7 +199,7 @@
         "RightWinger": 1,
         "Striker": 5
       },
-      "payroll": 12609,
+      "payroll": 13971,
       "highTalent": 0
     },
     {
@@ -186,10 +207,13 @@
       "profile": "UpperHalf",
       "players": 25,
       "meanAge": 26,
-      "meanOvr": 65.96,
+      "meanOvr": 65.92,
       "formation": "4-4-2",
-      "starterBandCoverage": 0.8181818181818182,
-      "benchBandCoverage": 0.8571428571428571,
+      "starterBandCoverage": 0.9090909090909091,
+      "benchBandCoverage": 0.7857142857142857,
+      "bandTargetsMet": true,
+      "attempts": 1,
+      "selectedAttempt": 1,
       "positions": {
         "Goalkeeper": 3,
         "CentreBack": 7,
@@ -202,7 +226,7 @@
         "RightWinger": 1,
         "Striker": 5
       },
-      "payroll": 14928,
+      "payroll": 16077,
       "highTalent": 0
     },
     {
@@ -210,10 +234,13 @@
       "profile": "LowerHalf",
       "players": 25,
       "meanAge": 26,
-      "meanOvr": 60.4,
+      "meanOvr": 60.8,
       "formation": "4-4-2",
       "starterBandCoverage": 0.8181818181818182,
-      "benchBandCoverage": 0.8571428571428571,
+      "benchBandCoverage": 0.7857142857142857,
+      "bandTargetsMet": true,
+      "attempts": 3,
+      "selectedAttempt": 3,
       "positions": {
         "Goalkeeper": 3,
         "CentreBack": 7,
@@ -226,7 +253,7 @@
         "RightWinger": 1,
         "Striker": 5
       },
-      "payroll": 14204,
+      "payroll": 12714,
       "highTalent": 0
     },
     {
@@ -234,10 +261,13 @@
       "profile": "RelegationCandidate",
       "players": 25,
       "meanAge": 26,
-      "meanOvr": 56.28,
+      "meanOvr": 55.72,
       "formation": "4-4-2",
       "starterBandCoverage": 0.8181818181818182,
-      "benchBandCoverage": 0.9285714285714286,
+      "benchBandCoverage": 1,
+      "bandTargetsMet": true,
+      "attempts": 1,
+      "selectedAttempt": 1,
       "positions": {
         "Goalkeeper": 3,
         "CentreBack": 7,
@@ -250,7 +280,7 @@
         "RightWinger": 1,
         "Striker": 5
       },
-      "payroll": 14142,
+      "payroll": 11164,
       "highTalent": 0
     }
   ],
@@ -273,14 +303,8 @@
     "byDivision": [
       {
         "division": 1,
-        "players": 125,
-        "meanOvr": 63.44,
-        "highTalent": 0
-      },
-      {
-        "division": 2,
-        "players": 125,
-        "meanOvr": 62.504,
+        "players": 250,
+        "meanOvr": 62.912,
         "highTalent": 0
       }
     ]

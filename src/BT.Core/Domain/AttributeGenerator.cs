@@ -52,6 +52,26 @@ public sealed class AttributeGenerator
             _ovrCalculator.CalculateAttributes(readOnlyValues, role, positionalFamiliarityPercent));
     }
 
+    /// <summary>
+    /// Expected mean shift (division gap plus the average reputation shift across attributes) that
+    /// <see cref="Generate"/> applies for a context, excluding position, age and talent. Consumes no RNG.
+    /// </summary>
+    public double ExpectedContextShift(int divisionLevel, double clubReputation)
+    {
+        if (divisionLevel < 1) throw new ArgumentOutOfRangeException(nameof(divisionLevel));
+        if (!double.IsFinite(clubReputation) || clubReputation < _parameters.Reputation.Minimum ||
+            clubReputation > _parameters.Reputation.Maximum)
+            throw new ArgumentOutOfRangeException(nameof(clubReputation));
+        var reputationDelta = Clamp((clubReputation - _parameters.Reputation.Neutral) /
+            _parameters.Reputation.Scale, -_parameters.Reputation.MaximumShift, _parameters.Reputation.MaximumShift);
+        var weightSum = 0.0;
+        for (var i = 0; i < _parameters.Attributes.Count; i++)
+            weightSum += _parameters.Reputation.AttributeWeights[_parameters.Attributes[i]];
+        var averageWeight = weightSum / _parameters.Attributes.Count;
+        return -(divisionLevel - _parameters.ReferenceDivisionLevel) * _parameters.DivisionMeanGap +
+            reputationDelta * averageWeight;
+    }
+
     private PositionAffinityProfile FindAffinity(Role role)
     {
         foreach (var profile in _parameters.PositionAffinities)

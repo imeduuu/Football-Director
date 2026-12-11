@@ -32,6 +32,20 @@ public sealed class AttributeGeneratorTests
     }
 
     [Fact]
+    public void ExpectedContextShiftCombinesDivisionGapAndClampedReputationShiftWeightedByAverageAttributeWeight()
+    {
+        var generator = new AttributeGenerator(_parameters.AttributeGeneration, new OvrCalculator(_profiles, _parameters.PositionalFamiliarity));
+        const double averageWeight = 14.0 / 18.0; // 6 x 0.75, 4 x 0.5 and 6 x 1.0 over 18 attributes.
+
+        Assert.Equal(2 + averageWeight, generator.ExpectedContextShift(1, 90), 9);
+        Assert.Equal(0, generator.ExpectedContextShift(2, 50.5), 9);
+        Assert.Equal(-averageWeight, generator.ExpectedContextShift(2, 15), 9);
+        Assert.Equal(2, generator.ExpectedContextShift(1, 50.5), 9);
+        Assert.Throws<ArgumentOutOfRangeException>(() => generator.ExpectedContextShift(0, 50));
+        Assert.Throws<ArgumentOutOfRangeException>(() => generator.ExpectedContextShift(1, 101));
+    }
+
+    [Fact]
     public void HigherDivisionLevelAndReputationShiftTheConfiguredMeanInExpectedDirections()
     {
         var generator = new AttributeGenerator(_parameters.AttributeGeneration, new OvrCalculator(_profiles, _parameters.PositionalFamiliarity));

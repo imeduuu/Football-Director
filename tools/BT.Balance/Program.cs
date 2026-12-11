@@ -51,6 +51,7 @@ static int Run(string[] args)
         var generatedClubs = clubsGenerator.Generate(clubs, country, clubSeeds[0]);
         var playerRows = new List<PlayerRow>();
         var squadReports = new List<object>();
+        var warnings = new List<string>();
         var wageBills = new Dictionary<string, long>(StringComparer.Ordinal);
         var roles = RoleProfiles.Load(Path.Combine(root, "config", "roles.json"));
         var calculator = new OvrCalculator(roles, parameters.PositionalFamiliarity);
@@ -58,7 +59,7 @@ static int Run(string[] args)
         foreach (var club in generatedClubs.OrderBy(x => x.Id, StringComparer.Ordinal))
         {
             var ordinal = int.Parse(club.Id.AsSpan(5), CultureInfo.InvariantCulture) - 1;
-            var division = ordinal < clubs / 2 ? 1 : 2;
+            var division = DivisionFor(ordinal, clubs);
             var squadSeed = world.ClubSubseed(club.Id, "squad");
             var squad = squadGenerator.GenerateDetailed(size, club.Id, division, club.Reputation, nationality,
                 club.Profile, squadSeed);
@@ -79,6 +80,12 @@ static int Run(string[] args)
                 var playerName = nameGenerator.Generate("LUM", "classic", nameRegistry, ref nameRng);
                 playerRows.Add(new PlayerRow(player, playerName, ovr, hidden[HiddenAttribute.Potential], club.Id, contract));
             }
+            if (squad.UsedBestAttemptFallback)
+            {
+                var bands = parameters.SquadGeneration.Profiles[club.Profile];
+                warnings.Add(string.Create(CultureInfo.InvariantCulture,
+                    $"{club.Id} ({club.Profile}) used the best-attempt fallback: attempts {squad.Attempts}, selected attempt {squad.SelectedAttempt}, mean OVR {squad.MeanOvr:F2} vs target {squad.TargetMeanOvr:F2} (interval {bands.MeanMinimum:F2}-{bands.MeanMaximum:F2}), starter coverage {squad.StarterBandCoverage:P1} and bench coverage {squad.BenchBandCoverage:P1} vs minimum {parameters.SquadGeneration.MinimumBandCoverage:P1}."));
+            }
             squadReports.Add(new
             {
                 clubId = club.Id,
@@ -89,6 +96,9 @@ static int Run(string[] args)
                 formation = squad.Formation,
                 starterBandCoverage = squad.StarterBandCoverage,
                 benchBandCoverage = squad.BenchBandCoverage,
+                bandTargetsMet = !squad.UsedBestAttemptFallback,
+                attempts = squad.Attempts,
+                selectedAttempt = squad.SelectedAttempt,
                 positions = PositionSummary(squad.Players),
                 payroll = wageBills.GetValueOrDefault(club.Id),
                 highTalent = squad.Players.Count(p => calculator.Calculate(p, RoleFor(p.Positions[0]), 100) >= 85)
@@ -101,9 +111,8 @@ static int Run(string[] args)
         var highTalentRows = playerRows.Where(p => p.Ovr >= 85).ToArray();
         var concentration = highTalentRows.Length == 0 ? 0 : highTalentRows.GroupBy(p => p.ClubId, StringComparer.Ordinal)
             .Sum(g => Math.Pow(g.Count() / (double)highTalentRows.Length, 2));
-        var warnings = concentration > concentrationLimit
-            ? new[] { $"High-talent concentration {concentration.ToString("F4", CultureInfo.InvariantCulture)} exceeds configured threshold {concentrationLimit.ToString("F4", CultureInfo.InvariantCulture)}." }
-            : Array.Empty<string>();
+        if (concentration > concentrationLimit)
+            warnings.Add($"High-talent concentration {concentration.ToString("F4", CultureInfo.InvariantCulture)} exceeds configured threshold {concentrationLimit.ToString("F4", CultureInfo.InvariantCulture)}.");
         var status = errors.Count == 0 ? "PASS" : "FAIL";
 
         Directory.CreateDirectory(output);
@@ -133,7 +142,7 @@ static int Run(string[] args)
                 highTalent = highTalentRows.Length,
                 concentration,
                 positions = PositionSummary(playerRows.Select(p => p.Player)),
-                byDivision = playerRows.GroupBy(p => int.Parse(p.ClubId.AsSpan(5), CultureInfo.InvariantCulture) <= clubs / 2 ? 1 : 2)
+                byDivision = playerRows.GroupBy(p => DivisionFor(int.Parse(p.ClubId.AsSpan(5), CultureInfo.InvariantCulture) - 1, clubs))
                     .OrderBy(g => g.Key).Select(g => new { division = g.Key, players = g.Count(), meanOvr = g.Average(p => p.Ovr), highTalent = g.Count(p => p.Ovr >= 85) })
             }
         };
@@ -149,6 +158,9 @@ static int Run(string[] args)
         return 2;
     }
 }
+
+// A ten-club world is a single division; larger worlds split into two equal divisions.
+static int DivisionFor(int ordinal, int clubs) => clubs == 10 ? 1 : ordinal < clubs / 2 ? 1 : 2;
 
 static int Usage()
 {
@@ -231,7 +243,7 @@ static Role RoleFor(Position position) => position switch
 static string ClubsCsv(IReadOnlyList<Club> clubs, int total)
 {
     var rows = new List<string> { "id,name,division,profile,status,country,reputation,primaryColor,secondaryColor,stadiumCapacity,transferBudget,weeklyWageBudget" };
-    rows.AddRange(clubs.OrderBy(c => c.Id, StringComparer.Ordinal).Select(c => Csv(c.Id, c.Name, ((int.Parse(c.Id.AsSpan(5), CultureInfo.InvariantCulture) - 1) < total / 2 ? "1" : "2"), c.Profile.ToString(), c.Status.ToString(), c.Nationality, I(c.Reputation), c.PrimaryColor, c.SecondaryColor, I(c.StadiumCapacity), I(c.TransferBudget), I(c.WeeklyWageBudget))));
+    rows.AddRange(clubs.OrderBy(c => c.Id, StringComparer.Ordinal).Select(c => Csv(c.Id, c.Name, I(DivisionFor(int.Parse(c.Id.AsSpan(5), CultureInfo.InvariantCulture) - 1, total)), c.Profile.ToString(), c.Status.ToString(), c.Nationality, I(c.Reputation), c.PrimaryColor, c.SecondaryColor, I(c.StadiumCapacity), I(c.TransferBudget), I(c.WeeklyWageBudget))));
     return string.Join("\n", rows) + "\n";
 }
 
