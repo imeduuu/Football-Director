@@ -162,7 +162,7 @@ public sealed class ParamsConfigTests
     [Fact]
     public void RejectsDuplicateJsonPropertiesBeforeDeserialization()
     {
-        var json = File.ReadAllText(ParamsPath).Replace("\"version\": \"1.5.0\",", "\"version\": \"1.5.0\",\"version\": \"duplicate\",");
+        var json = File.ReadAllText(ParamsPath).Replace("\"version\": \"1.6.0\",", "\"version\": \"1.6.0\",\"version\": \"duplicate\",");
         var error = Assert.Throws<InvalidDataException>(() => ParamsConfig.LoadJson(json));
         Assert.Contains("duplicate property", error.Message);
     }
@@ -767,6 +767,9 @@ public sealed class ParamsConfigTests
     [InlineData("matchSimulation.widthFactors")]
     [InlineData("matchSimulation.tacticalTension")]
     [InlineData("tacticalAi.initialTactics")]
+    [InlineData("worldGeneration")]
+    [InlineData("worldGeneration.clubGeneration")]
+    [InlineData("worldGeneration.contracts")]
     public void RejectsUnknownPropertiesInNestedParameterObjects(string path)
     {
         var node = JsonNode.Parse(File.ReadAllText(ParamsPath))!;
@@ -920,5 +923,45 @@ public sealed class ParamsConfigTests
         node["injuries"]!["matchInjury"]!["maximumDaysHighContact"] = 7;
         var injuries = ParamsConfig.LoadJson(node.ToJsonString()).Injuries;
         Assert.Equal(7, injuries.MatchMaximumDaysHighContact);
+    }
+
+    [Fact]
+    public void LoadsProductionWorldGenerationParameters()
+    {
+        var world = ParamsConfig.Load(ParamsPath).WorldGeneration;
+        Assert.Equal("1.6.0", world.GeneratorVersion);
+        Assert.Equal(25, world.SquadSize);
+        Assert.Equal("Lumenia", world.Country);
+        Assert.Equal("Lumenia", world.Nationality);
+        Assert.Equal(0.2, world.ConcentrationWarningThreshold);
+        Assert.Equal(5000, world.ClubGeneration.StadiumCapacityMinimum);
+        Assert.Equal(85000, world.ClubGeneration.StadiumCapacityMaximum);
+        Assert.Equal(4, world.ClubGeneration.Profiles.Count);
+        var favorite = world.ClubGeneration.Profiles[SquadProfile.Favorite];
+        Assert.Equal((75, 95, 20000000L, 50000000L, 100000L, 300000L),
+            (favorite.ReputationMinimum, favorite.ReputationMaximum, favorite.TransferBudgetMinimum, favorite.TransferBudgetMaximum,
+                favorite.WeeklyWageBudgetMinimum, favorite.WeeklyWageBudgetMaximum));
+        var contracts = world.Contracts;
+        Assert.Equal((1, 5, 100, 1000, 50000, 5000, 5000),
+            (contracts.DurationMinimum, contracts.DurationMaximum, contracts.WeeklyWageMinimum, contracts.WeeklyWageMaximum,
+                contracts.SigningBonusMaximum, contracts.GoalBonusMaximum, contracts.CleanSheetBonusMaximum));
+    }
+
+    [Theory]
+    [InlineData("worldGeneration.generatorVersion", "\"\"")]
+    [InlineData("worldGeneration.squadSize", "10")]
+    [InlineData("worldGeneration.concentrationWarningThreshold", "-1")]
+    [InlineData("worldGeneration.contracts.durationMaximum", "6")]
+    [InlineData("worldGeneration.contracts.weeklyWageMaximum", "50")]
+    [InlineData("worldGeneration.clubGeneration.stadiumCapacityMinimum", "100")]
+    public void RejectsInvalidWorldGenerationValues(string path, string literal)
+    {
+        var node = JsonNode.Parse(File.ReadAllText(ParamsPath))!;
+        var segments = path.Split('.');
+        var target = node;
+        for (var i = 0; i < segments.Length - 1; i++) target = target![segments[i]];
+        target![segments[^1]] = JsonNode.Parse(literal);
+        // Invalid values surface as InvalidDataException or as the argument exceptions of the domain constructors.
+        Assert.ThrowsAny<Exception>(() => ParamsConfig.LoadJson(node.ToJsonString()));
     }
 }

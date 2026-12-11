@@ -3,7 +3,6 @@ using System.Collections.Generic;
 using System.Globalization;
 using System.IO;
 using System.Linq;
-using System.Text.Json;
 using System.Threading.Tasks;
 using BT.Core;
 using BT.Core.Domain;
@@ -19,6 +18,7 @@ public sealed class SquadGeneratorWorldTests
     private static readonly string ParamsPath = Path.Combine(AppContext.BaseDirectory, "config", "params.json");
     private static readonly string RolesPath = Path.Combine(AppContext.BaseDirectory, "config", "roles.json");
     private static readonly string ClubsPath = Path.Combine(AppContext.BaseDirectory, "data", "clubs", "lumenia.v1.json");
+    private static readonly string NamesPath = Path.Combine(AppContext.BaseDirectory, "data", "names", "lumenia.v2.json");
 
     private sealed record ClubSquadResult(string ClubId, SquadProfile Profile, int Division, int Reputation,
         GeneratedSquad? Squad, string? Error);
@@ -32,13 +32,15 @@ public sealed class SquadGeneratorWorldTests
     {
         var json = File.ReadAllText(ParamsPath);
         var parameters = ParamsConfig.LoadJson(json);
-        var squadSize = ReadWorldGeneration(json, out _, out _, out _);
+        var squadSize = parameters.WorldGeneration.SquadSize;
         var composition = parameters.SquadGeneration.Compositions[squadSize];
         var results = new ClubSquadResult[SeedsPerWorldSize][];
+        var clubPool = ClubPool.Load(ClubsPath);
+        var namePool = NamePool.Load(NamesPath);
 
         // Parallel by seed; every iteration writes only its own slot and assertions run afterwards in seed order.
         Parallel.For(0, SeedsPerWorldSize, index =>
-            results[index] = GenerateWorldSquads(json, 0x7E57_0000UL + (ulong)index, clubCount));
+            results[index] = GenerateWorldSquads(json, 0x7E57_0000UL + (ulong)index, clubCount, clubPool, namePool));
 
         var failures = new List<string>();
         var total = 0;
@@ -46,6 +48,12 @@ public sealed class SquadGeneratorWorldTests
         for (var index = 0; index < results.Length; index++)
         {
             var seed = 0x7E57_0000UL + (ulong)index;
+            if (results[index].Length == 1 && results[index][0].Squad == null)
+            {
+                total += clubCount;
+                failures.Add($"seed {seed}: world generation failed: {results[index][0].Error}");
+                continue;
+            }
             Assert.Equal(clubCount, results[index].Length);
             foreach (var result in results[index])
             {
@@ -253,64 +261,20 @@ public sealed class SquadGeneratorWorldTests
         return true;
     }
 
-    private static int ReadWorldGeneration(string json, out string generatorVersion, out string country, out string nationality)
-    {
-        var config = JsonDocument.Parse(json).RootElement.GetProperty("worldGeneration");
-        generatorVersion = config.GetProperty("generatorVersion").GetString()!;
-        country = config.GetProperty("country").GetString()!;
-        nationality = config.GetProperty("nationality").GetString()!;
-        return config.GetProperty("squadSize").GetInt32();
-    }
-
-    // Temporary duplication of the squad orchestration in tools/BT.Balance/Program.cs (worldgen), until
-    // the world generator moves into BT.Core (E03-07). NameGenerator is deliberately skipped: the current
-    // name pool is exhausted by 20/40-club worlds, which is a known limitation outside this scope.
-    private static ClubSquadResult[] GenerateWorldSquads(string json, ulong seed, int clubs)
+    // Squads come from the production WorldGenerator; a world that cannot be generated is reported as a single failing
+    // entry instead of aborting the whole sweep. Names are generated too (the v2 pool holds every 40-club world).
+    private static ClubSquadResult[] GenerateWorldSquads(string json, ulong seed, int clubs, ClubPool clubPool, NamePool namePool)
     {
         var parameters = ParamsConfig.LoadJson(json);
-        var size = ReadWorldGeneration(json, out var generatorVersion, out var country, out var nationality);
-        var clubGeneration = ReadClubParameters(JsonDocument.Parse(json).RootElement.GetProperty("worldGeneration").GetProperty("clubGeneration"));
-        var calculator = new OvrCalculator(RoleProfiles.Load(RolesPath), parameters.PositionalFamiliarity);
-        var squadGenerator = new SquadGenerator(new AttributeGenerator(parameters.AttributeGeneration, calculator), calculator,
-            parameters.SquadGeneration);
-        var world = new WorldGenerator(seed, generatorVersion);
-        var clubSeeds = Enumerable.Range(0, clubs).Select(i => world.ClubSubseed($"CLUB-{i + 1:000}", "club")).ToArray();
-        var generatedClubs = new ClubGenerator(ClubPool.Load(ClubsPath), clubGeneration).Generate(clubs, country, clubSeeds[0]);
-        var output = new List<ClubSquadResult>();
-        foreach (var club in generatedClubs.OrderBy(x => x.Id, StringComparer.Ordinal))
+        try
         {
-            var ordinal = int.Parse(club.Id.AsSpan(5), CultureInfo.InvariantCulture) - 1;
-            var division = DivisionFor(ordinal, clubs);
-            try
-            {
-                var squad = squadGenerator.GenerateDetailed(size, club.Id, division, club.Reputation, nationality,
-                    club.Profile, world.ClubSubseed(club.Id, "squad"));
-                output.Add(new ClubSquadResult(club.Id, club.Profile, division, club.Reputation, squad, null));
-            }
-            catch (Exception exception)
-            {
-                output.Add(new ClubSquadResult(club.Id, club.Profile, division, club.Reputation, null, exception.Message));
-            }
+            var world = new WorldGenerator(seed, parameters.WorldGeneration.GeneratorVersion)
+                .Generate(clubs, parameters, RoleProfiles.Load(RolesPath), clubPool, namePool);
+            return world.Clubs.Select(c => new ClubSquadResult(c.Club.Id, c.Club.Profile, c.Division, c.Club.Reputation, c.Squad, null)).ToArray();
         }
-        return output.ToArray();
-    }
-
-    // Same rule as DivisionFor in tools/BT.Balance/Program.cs.
-    private static int DivisionFor(int ordinal, int clubs) => clubs == 10 ? 1 : ordinal < clubs / 2 ? 1 : 2;
-
-    // Same reading as ReadClubParameters in tools/BT.Balance/Program.cs.
-    private static ClubGenerationParameters ReadClubParameters(JsonElement element)
-    {
-        var profiles = new Dictionary<SquadProfile, ClubProfileGenerationParameters>();
-        foreach (var item in element.GetProperty("profiles").EnumerateArray())
+        catch (Exception exception)
         {
-            var profile = Enum.Parse<SquadProfile>(item.GetProperty("name").GetString()!, false);
-            profiles.Add(profile, new ClubProfileGenerationParameters(item.GetProperty("reputationMinimum").GetInt32(),
-                item.GetProperty("reputationMaximum").GetInt32(), item.GetProperty("transferBudgetMinimum").GetInt64(),
-                item.GetProperty("transferBudgetMaximum").GetInt64(), item.GetProperty("weeklyWageBudgetMinimum").GetInt64(),
-                item.GetProperty("weeklyWageBudgetMaximum").GetInt64()));
+            return new[] { new ClubSquadResult("world", SquadProfile.Favorite, 0, 0, null, exception.Message) };
         }
-        return new ClubGenerationParameters(element.GetProperty("stadiumCapacityMinimum").GetInt32(),
-            element.GetProperty("stadiumCapacityMaximum").GetInt32(), profiles);
     }
 }

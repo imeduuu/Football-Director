@@ -19,19 +19,30 @@ public sealed class ClubGenerator
         _parameters = parameters ?? throw new ArgumentNullException(nameof(parameters));
     }
 
-    public IReadOnlyList<Club> Generate(int count, string nationality, ulong seed, ulong sequence = 0,
-        IReadOnlyDictionary<string, long>? weeklyWageBills = null)
+    /// <summary>
+    /// Creates <paramref name="count"/> clubs. <paramref name="poolSeed"/> shuffles the whole name and color pools, so a
+    /// club's name and colors do not depend on the world size. Each club draws its own values from
+    /// <c>new Pcg32(clubSeeds[i], 0)</c> in a fixed order (reputation, transfer budget, stadium capacity and, last, the weekly
+    /// wage budget) so that the wage bill only affects the final draw. Managers are name-only fillers (GDD 20.6).
+    /// </summary>
+    public IReadOnlyList<Club> Generate(int count, string nationality, ulong poolSeed, IReadOnlyList<ulong> clubSeeds,
+        IReadOnlyList<string> managerNames, IReadOnlyDictionary<string, long>? weeklyWageBills = null)
     {
         if (count < 1 || count > _pool.Names.Count || count > _pool.ColorPairs.Count)
             throw new ArgumentOutOfRangeException(nameof(count), "The club pool must contain enough unique names and color pairs.");
         if (string.IsNullOrWhiteSpace(nationality)) throw new ArgumentException("A nationality is required.", nameof(nationality));
+        if (clubSeeds is null) throw new ArgumentNullException(nameof(clubSeeds));
+        if (managerNames is null) throw new ArgumentNullException(nameof(managerNames));
+        if (clubSeeds.Count != count) throw new ArgumentException("One club seed per club is required.", nameof(clubSeeds));
+        if (managerNames.Count != count || managerNames.Any(string.IsNullOrWhiteSpace))
+            throw new ArgumentException("One non-empty manager name per club is required.", nameof(managerNames));
         if (weeklyWageBills is not null && weeklyWageBills.Values.Any(x => x < 0))
             throw new ArgumentException("Weekly wage bills cannot be negative.", nameof(weeklyWageBills));
 
         var names = _pool.Names.ToArray();
         var colors = _pool.ColorPairs.ToArray();
-        var nameRng = new Pcg32(seed, sequence).Fork(1);
-        var colorRng = new Pcg32(seed, sequence).Fork(2);
+        var nameRng = new Pcg32(poolSeed, 0).Fork(1);
+        var colorRng = new Pcg32(poolSeed, 0).Fork(2);
         Shuffle(names, ref nameRng);
         Shuffle(colors, ref colorRng);
         var result = new List<Club>(count);
@@ -40,17 +51,17 @@ public sealed class ClubGenerator
             var id = $"CLUB-{i + 1:000}";
             var profile = ProfileForOrdinal(i);
             var profileParams = _parameters.Profiles[profile];
-            var rng = new Pcg32(seed, sequence).Fork((ulong)(100 + i));
+            var rng = new Pcg32(clubSeeds[i], 0);
             var reputation = rng.NextInt(profileParams.ReputationMinimum, checked(profileParams.ReputationMaximum + 1));
             var transferBudget = NextInt64(ref rng, profileParams.TransferBudgetMinimum, checked(profileParams.TransferBudgetMaximum + 1));
+            var capacity = rng.NextInt(_parameters.StadiumCapacityMinimum, checked(_parameters.StadiumCapacityMaximum + 1));
             var wageBill = weeklyWageBills is not null && weeklyWageBills.TryGetValue(id, out var bill) ? bill : 0;
             var weeklyBudgetMinimum = profileParams.WeeklyWageBudgetMinimum > wageBill
                 ? profileParams.WeeklyWageBudgetMinimum : wageBill;
             if (weeklyBudgetMinimum > profileParams.WeeklyWageBudgetMaximum)
                 throw new InvalidOperationException($"Club '{id}' wage bill exceeds its configured weekly budget maximum.");
             var weeklyBudget = NextInt64(ref rng, weeklyBudgetMinimum, checked(profileParams.WeeklyWageBudgetMaximum + 1));
-            var capacity = rng.NextInt(_parameters.StadiumCapacityMinimum, checked(_parameters.StadiumCapacityMaximum + 1));
-            var staff = new[] { new Staff($"{id}-MGR-01", $"Manager {names[i]}", StaffRole.Manager) };
+            var staff = new[] { new Staff($"{id}-MGR-01", managerNames[i], StaffRole.Manager) };
             result.Add(new Club(id, names[i], nationality, profile, reputation, colors[i].Primary,
                 colors[i].Secondary, capacity, transferBudget, weeklyBudget, staff));
         }

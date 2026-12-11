@@ -71,7 +71,7 @@ internal sealed class NameEntry
     public double Weight { get; }
 }
 
-/// <summary>Tracks names already assigned in a single competition.</summary>
+/// <summary>Tracks the full names already assigned within one registry scope (a competition or a whole generated world).</summary>
 public sealed class CompetitionNameRegistry
 {
     private readonly HashSet<string> _used = new(StringComparer.OrdinalIgnoreCase);
@@ -92,12 +92,23 @@ public sealed class NameGenerator
         if (!_pool.GivenNames.TryGetValue(country, out var eras) || !eras.TryGetValue(era, out var given) || !_pool.Surnames.TryGetValue(country, out var surnames))
             throw new ArgumentException($"No name pool exists for country '{country}' and era '{era}'.");
 
+        // First an independent given-name and surname draw (the same product distribution as the full table).
+        // Only when that full name is already registered does the draw fall back to the remaining names.
+        var givenIndex = RandomDistributions.WeightedChoice(ref rng, given.Select(x => x.Weight).ToArray());
+        var surnameIndex = RandomDistributions.WeightedChoice(ref rng, surnames.Select(x => x.Weight).ToArray());
+        var first = given[givenIndex].Name + " " + surnames[surnameIndex].Name;
+        if (!competition.Contains(first))
+        {
+            competition.Add(first);
+            return first;
+        }
+
         var available = new List<(string FullName, double Weight)>();
-        foreach (var first in given)
+        foreach (var givenEntry in given)
             foreach (var last in surnames)
             {
-                var fullName = first.Name + " " + last.Name;
-                if (!competition.Contains(fullName)) available.Add((fullName, first.Weight * last.Weight));
+                var fullName = givenEntry.Name + " " + last.Name;
+                if (!competition.Contains(fullName)) available.Add((fullName, givenEntry.Weight * last.Weight));
             }
         if (available.Count == 0) throw new InvalidOperationException("The competition has exhausted all unique names in this pool.");
         var index = RandomDistributions.WeightedChoice(ref rng, available.Select(x => x.Weight).ToArray());

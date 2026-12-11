@@ -25,7 +25,8 @@ public sealed class ParamsConfig
         AttributeGenerationParams attributeGeneration, SquadGenerationParams squadGeneration,
         ExpectedPointsParams expectedPoints, PositionalFamiliarityParams positionalFamiliarity,
         EffectivePerformanceParams effectivePerformance, MatchSimulationParams matchSimulation,
-        LineupSelectionWeights lineupSelection, InjuryParams injuries, TacticalAiParams tacticalAi)
+        LineupSelectionWeights lineupSelection, InjuryParams injuries, TacticalAiParams tacticalAi,
+        WorldGenerationParams worldGeneration)
     {
         Version = version;
         Fitness = fitness;
@@ -41,6 +42,7 @@ public sealed class ParamsConfig
         LineupSelection = lineupSelection;
         Injuries = injuries;
         TacticalAi = tacticalAi;
+        WorldGeneration = worldGeneration;
     }
 
     public string Version { get; }
@@ -57,6 +59,7 @@ public sealed class ParamsConfig
     public LineupSelectionWeights LineupSelection { get; }
     public InjuryParams Injuries { get; }
     public TacticalAiParams TacticalAi { get; }
+    public WorldGenerationParams WorldGeneration { get; }
     public PlayerRatingParams PlayerRating => MatchSimulation.PlayerRating;
 
     public static IReadOnlyDictionary<PlayerAttribute, AttributeFamily> AttributeFamilies { get; } =
@@ -96,6 +99,7 @@ public sealed class ParamsConfig
         MatchSimulationParams matchSimulation;
         InjuryParams injuries;
         TacticalAiParams tacticalAi;
+        WorldGenerationParams worldGeneration;
         try
         {
             using var document = JsonDocument.Parse(json);
@@ -123,6 +127,7 @@ public sealed class ParamsConfig
             matchSimulation = ParseMatchSimulation(root.GetProperty("matchSimulation"));
             injuries = ParseInjuries(root.GetProperty("injuries"));
             tacticalAi = ParseTacticalAi(root.GetProperty("tacticalAi"));
+            worldGeneration = ParseWorldGeneration(root.GetProperty("worldGeneration"));
             var generation = root.GetProperty("attributeGeneration");
             var squad = root.GetProperty("squadGeneration");
             EnsureRequiredProperties(squad, "minimumBandCoverage", "maxAttempts", "reputationMeanShift", "divisionMeanShift", "referenceReputation", "referenceDivisionLevel", "referenceOvr", "profiles");
@@ -187,7 +192,7 @@ public sealed class ParamsConfig
                 dto.EffectivePerformance.MoraleRangeFactor,
                 new EmergencyGoalkeeperWeights(dto.LineupSelection.EmergencyGoalkeeper!.GoalkeepingWeight,
                     dto.LineupSelection.EmergencyGoalkeeper.PositioningWeight, dto.LineupSelection.EmergencyGoalkeeper.RatingFactor)),
-            injuries, tacticalAi);
+            injuries, tacticalAi, worldGeneration);
     }
 
     private static InjuryParams ParseInjuries(JsonElement element)
@@ -253,6 +258,74 @@ public sealed class ParamsConfig
         return new InjuryParams(maxDaily, fatigueThreshold, fatigueSlope, lesSlope, lesNeutral, lesMinimum, lesMaximum, amateur, professional, elite,
             maximumRecoveryDays, touchingMaximumDays, baseProbability, fitnessRisk, contactRisk, pressureRisk,
             staminaReduction, minimumProbability, maximumProbability, contactThreshold, daysHigh, daysLow);
+    }
+
+    private static WorldGenerationParams ParseWorldGeneration(JsonElement element)
+    {
+        if (element.ValueKind != JsonValueKind.Object)
+            throw new InvalidDataException("Invalid parameter configuration: worldGeneration must be an object.");
+        EnsureExactProperties(element, "worldGeneration", "generatorVersion", "squadSize", "country", "nationality",
+            "clubGeneration", "contracts", "concentrationWarningThreshold");
+        string Text(JsonElement e, string path, string name)
+        {
+            var property = e.GetProperty(name);
+            if (property.ValueKind != JsonValueKind.String || string.IsNullOrWhiteSpace(property.GetString()))
+                throw new InvalidDataException($"Invalid parameter configuration: '{path}.{name}' must be a non-empty string.");
+            return property.GetString()!;
+        }
+        long Long(JsonElement e, string path, string name)
+        {
+            var property = e.GetProperty(name);
+            if (property.ValueKind != JsonValueKind.Number || !property.TryGetInt64(out var value))
+                throw new InvalidDataException($"Invalid parameter configuration: '{path}.{name}' must be an integer.");
+            return value;
+        }
+        var generatorVersion = Text(element, "worldGeneration", "generatorVersion");
+        var squadSize = ReadInt32(element.GetProperty("squadSize"), "worldGeneration.squadSize");
+        if (squadSize < 11)
+            throw new InvalidDataException("Invalid parameter configuration: worldGeneration.squadSize must be at least 11.");
+        var country = Text(element, "worldGeneration", "country");
+        var nationality = Text(element, "worldGeneration", "nationality");
+        var threshold = ReadDouble(element.GetProperty("concentrationWarningThreshold"), "worldGeneration.concentrationWarningThreshold");
+        if (!double.IsFinite(threshold) || threshold < 0)
+            throw new InvalidDataException("Invalid parameter configuration: worldGeneration.concentrationWarningThreshold must be finite and non-negative.");
+
+        var clubElement = element.GetProperty("clubGeneration");
+        if (clubElement.ValueKind != JsonValueKind.Object)
+            throw new InvalidDataException("Invalid parameter configuration: worldGeneration.clubGeneration must be an object.");
+        EnsureExactProperties(clubElement, "worldGeneration.clubGeneration", "stadiumCapacityMinimum", "stadiumCapacityMaximum", "profiles");
+        var profiles = new Dictionary<SquadProfile, ClubProfileGenerationParameters>();
+        var profileItems = clubElement.GetProperty("profiles");
+        if (profileItems.ValueKind != JsonValueKind.Array)
+            throw new InvalidDataException("Invalid parameter configuration: worldGeneration.clubGeneration.profiles must be an array.");
+        foreach (var item in profileItems.EnumerateArray())
+        {
+            if (item.ValueKind != JsonValueKind.Object)
+                throw new InvalidDataException("Invalid parameter configuration: each club-generation profile must be an object.");
+            EnsureExactProperties(item, "worldGeneration.clubGeneration.profiles[]", "name", "reputationMinimum", "reputationMaximum",
+                "transferBudgetMinimum", "transferBudgetMaximum", "weeklyWageBudgetMinimum", "weeklyWageBudgetMaximum");
+            var name = Text(item, "worldGeneration.clubGeneration.profiles[]", "name");
+            if (!Enum.TryParse<SquadProfile>(name, false, out var profile) || !Enum.IsDefined(typeof(SquadProfile), profile))
+                throw new InvalidDataException($"Invalid parameter configuration: unknown club-generation profile '{name}'.");
+            if (profiles.ContainsKey(profile))
+                throw new InvalidDataException($"Invalid parameter configuration: duplicate club-generation profile '{name}'.");
+            const string path = "worldGeneration.clubGeneration.profiles[]";
+            profiles.Add(profile, new ClubProfileGenerationParameters(ReadInt32(item.GetProperty("reputationMinimum"), path + ".reputationMinimum"),
+                ReadInt32(item.GetProperty("reputationMaximum"), path + ".reputationMaximum"), Long(item, path, "transferBudgetMinimum"),
+                Long(item, path, "transferBudgetMaximum"), Long(item, path, "weeklyWageBudgetMinimum"), Long(item, path, "weeklyWageBudgetMaximum")));
+        }
+        var clubGeneration = new ClubGenerationParameters(ReadInt32(clubElement.GetProperty("stadiumCapacityMinimum"), "worldGeneration.clubGeneration.stadiumCapacityMinimum"),
+            ReadInt32(clubElement.GetProperty("stadiumCapacityMaximum"), "worldGeneration.clubGeneration.stadiumCapacityMaximum"), profiles);
+
+        var contractElement = element.GetProperty("contracts");
+        if (contractElement.ValueKind != JsonValueKind.Object)
+            throw new InvalidDataException("Invalid parameter configuration: worldGeneration.contracts must be an object.");
+        EnsureExactProperties(contractElement, "worldGeneration.contracts", "durationMinimum", "durationMaximum", "weeklyWageMinimum",
+            "weeklyWageMaximum", "signingBonusMaximum", "goalBonusMaximum", "cleanSheetBonusMaximum");
+        int C(string name) => ReadInt32(contractElement.GetProperty(name), "worldGeneration.contracts." + name);
+        var contracts = new ContractGenerationParams(C("durationMinimum"), C("durationMaximum"), C("weeklyWageMinimum"),
+            C("weeklyWageMaximum"), C("signingBonusMaximum"), C("goalBonusMaximum"), C("cleanSheetBonusMaximum"));
+        return new WorldGenerationParams(generatorVersion, squadSize, country, nationality, clubGeneration, contracts, threshold);
     }
 
     private static TacticalAiParams ParseTacticalAi(JsonElement element)
@@ -1139,6 +1212,50 @@ public sealed class InitialTacticsParams
     public double WidthWideFromOvrDifference { get; }
     /// <summary>OVR difference at or below this value gives Narrow width.</summary>
     public double WidthNarrowAtOrBelowOvrDifference { get; }
+}
+
+/// <summary>Versioned world-generation inputs: identity, squad size, club budgets and contract ranges (GDD 20.7-20.8).</summary>
+public sealed class WorldGenerationParams
+{
+    internal WorldGenerationParams(string generatorVersion, int squadSize, string country, string nationality,
+        ClubGenerationParameters clubGeneration, ContractGenerationParams contracts, double concentrationWarningThreshold)
+    {
+        GeneratorVersion = generatorVersion; SquadSize = squadSize; Country = country; Nationality = nationality;
+        ClubGeneration = clubGeneration; Contracts = contracts; ConcentrationWarningThreshold = concentrationWarningThreshold;
+    }
+    public string GeneratorVersion { get; }
+    public int SquadSize { get; }
+    public string Country { get; }
+    public string Nationality { get; }
+    public ClubGenerationParameters ClubGeneration { get; }
+    public ContractGenerationParams Contracts { get; }
+    public double ConcentrationWarningThreshold { get; }
+}
+
+/// <summary>Inclusive ranges for the contract terms drawn for generated players.</summary>
+public sealed class ContractGenerationParams
+{
+    internal ContractGenerationParams(int durationMinimum, int durationMaximum, int weeklyWageMinimum, int weeklyWageMaximum,
+        int signingBonusMaximum, int goalBonusMaximum, int cleanSheetBonusMaximum)
+    {
+        if (durationMinimum < 1 || durationMaximum > 5 || durationMinimum > durationMaximum)
+            throw new InvalidDataException("Invalid parameter configuration: contract duration must be an ordered range within [1,5] years.");
+        if (weeklyWageMinimum < 0 || weeklyWageMaximum < weeklyWageMinimum || weeklyWageMaximum == int.MaxValue)
+            throw new InvalidDataException("Invalid parameter configuration: contract weekly wage must be a non-negative ordered range.");
+        if (signingBonusMaximum < 0 || signingBonusMaximum == int.MaxValue || goalBonusMaximum < 0 || goalBonusMaximum == int.MaxValue ||
+            cleanSheetBonusMaximum < 0 || cleanSheetBonusMaximum == int.MaxValue)
+            throw new InvalidDataException("Invalid parameter configuration: contract bonus maximums must be non-negative.");
+        DurationMinimum = durationMinimum; DurationMaximum = durationMaximum;
+        WeeklyWageMinimum = weeklyWageMinimum; WeeklyWageMaximum = weeklyWageMaximum;
+        SigningBonusMaximum = signingBonusMaximum; GoalBonusMaximum = goalBonusMaximum; CleanSheetBonusMaximum = cleanSheetBonusMaximum;
+    }
+    public int DurationMinimum { get; }
+    public int DurationMaximum { get; }
+    public int WeeklyWageMinimum { get; }
+    public int WeeklyWageMaximum { get; }
+    public int SigningBonusMaximum { get; }
+    public int GoalBonusMaximum { get; }
+    public int CleanSheetBonusMaximum { get; }
 }
 
 public sealed class FitnessParams
