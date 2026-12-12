@@ -8,6 +8,7 @@ using Xunit;
 namespace BT.Core.Tests;
 
 /// <summary>Golden world hashes (GDD 20.5, 20.7): the same seed and generator version must reproduce the same bytes.</summary>
+[Collection(HeavyWorldgenCollection.Name)]
 public sealed class WorldGoldenTests
 {
     // goldenSeed (GDD 20.5): the fixture seed whose 10- and 20-club worlds are pinned by tests/golden/world_{10,20}.hash.

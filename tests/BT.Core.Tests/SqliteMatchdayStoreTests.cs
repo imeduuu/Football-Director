@@ -168,9 +168,10 @@ FROM matches WHERE fixture_id='fixture-a';";
             using var release = new ManualResetEventSlim();
             using var secondStarted = new ManualResetEventSlim();
             var firstSimulator = new BlockingSimulator(CreateSimulator(), entered, release);
-            var firstTask = Task.Run(() => RunMatchday(firstSave.Connection, firstSimulator));
-            Assert.True(entered.Wait(TimeSpan.FromSeconds(10)), "The first closure did not enter simulation.");
-            var secondTask = Task.Run(() =>
+            // Dedicated threads: pool-scheduled closures can starve behind CPU-heavy parallel tests.
+            var firstTask = StartDedicated(() => RunMatchday(firstSave.Connection, firstSimulator));
+            WaitForSignal(entered, firstTask, "the first closure to enter simulation while holding the SQLite write transaction");
+            var secondTask = StartDedicated(() =>
             {
                 secondStarted.Set();
                 return RunMatchday(secondSave.Connection, new RejectingSimulator());
@@ -178,7 +179,8 @@ FROM matches WHERE fixture_id='fixture-a';";
 
             try
             {
-                Assert.True(secondStarted.Wait(TimeSpan.FromSeconds(10)), "The second closure did not start.");
+                WaitForSignal(secondStarted, secondTask, "the second closure to start");
+                // Negative check: load can only delay the second closure, so this cannot fail spuriously.
                 Assert.False(secondTask.Wait(TimeSpan.FromMilliseconds(250)),
                     "The second closure should wait for the first SQLite write transaction.");
             }
@@ -187,8 +189,8 @@ FROM matches WHERE fixture_id='fixture-a';";
                 release.Set();
             }
 
-            Assert.True(Task.WaitAll(new Task[] { firstTask, secondTask }, TimeSpan.FromSeconds(15)),
-                "Both SQLite closures should finish after the first transaction commits.");
+            Assert.True(Task.WaitAll(new Task[] { firstTask, secondTask }, SafetyNetTimeout),
+                $"Safety net: both SQLite closures did not finish within {SafetyNetTimeout.TotalSeconds:0} s after the first transaction was released.");
             var first = firstTask.GetAwaiter().GetResult();
             var second = secondTask.GetAwaiter().GetResult();
 
@@ -304,6 +306,25 @@ VALUES('ah0','league',0,'league',1,'directRed','fixture-a','1.0.0','ah0:league:l
             Assert.Equal(4L, Scalar(save.Connection, "SELECT count(*) FROM standings WHERE played=0;"));
             Assert.Equal(100L, Scalar(save.Connection, "SELECT min(fit) FROM players;"));
         });
+    }
+
+    // Coordination uses explicit signals; this timeout only stops a deadlocked test from hanging the run.
+    private static readonly TimeSpan SafetyNetTimeout = TimeSpan.FromSeconds(60);
+
+    private static Task<T> StartDedicated<T>(Func<T> work) =>
+        Task.Factory.StartNew(work, CancellationToken.None, TaskCreationOptions.LongRunning, TaskScheduler.Default);
+
+    /// <summary>Waits for a signal, surfacing the owner's real exception if it fails before signalling.</summary>
+    private static void WaitForSignal(ManualResetEventSlim signal, Task owner, string description)
+    {
+        var index = WaitHandle.WaitAny(new[] { signal.WaitHandle, ((IAsyncResult)owner).AsyncWaitHandle }, SafetyNetTimeout);
+        if (signal.IsSet) return;
+        if (index != WaitHandle.WaitTimeout)
+        {
+            owner.GetAwaiter().GetResult();
+            Assert.Fail($"The task finished without signalling {description}.");
+        }
+        Assert.Fail($"Safety net: timed out after {SafetyNetTimeout.TotalSeconds:0} s waiting for {description}.");
     }
 
     private static object? Scalar(Microsoft.Data.Sqlite.SqliteConnection connection, string sql)
@@ -431,8 +452,8 @@ INSERT INTO standings(season_id,club_id,played,won,drawn,lost,goals_for,goals_ag
         {
             if (Interlocked.Increment(ref _calls) != 1) return;
             _entered.Set();
-            if (!_release.Wait(TimeSpan.FromSeconds(10)))
-                throw new TimeoutException("Timed out waiting to release the first match simulation.");
+            if (!_release.Wait(SafetyNetTimeout))
+                throw new TimeoutException($"Safety net: the first match simulation was not released within {SafetyNetTimeout.TotalSeconds:0} s.");
         }
     }
 }

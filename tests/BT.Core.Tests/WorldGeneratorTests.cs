@@ -9,6 +9,7 @@ using Xunit;
 namespace BT.Core.Tests;
 
 /// <summary>Whole-world generation: reproducibility, versioning, name registry and canonical serialization (GDD 20.7, 20.8).</summary>
+[Collection(HeavyWorldgenCollection.Name)]
 public sealed class WorldGeneratorTests
 {
     [Theory]

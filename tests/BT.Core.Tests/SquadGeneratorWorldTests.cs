@@ -12,6 +12,7 @@ using Xunit;
 namespace BT.Core.Tests;
 
 /// <summary>Squad generation as composed by worldgen, the best-attempt fallback and per-attempt RNG streams (GDD 20.3-20.8).</summary>
+[Collection(HeavyWorldgenCollection.Name)]
 public sealed class SquadGeneratorWorldTests
 {
     private const int SeedsPerWorldSize = 200;
