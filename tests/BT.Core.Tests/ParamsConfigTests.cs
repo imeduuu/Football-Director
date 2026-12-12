@@ -767,6 +767,7 @@ public sealed class ParamsConfigTests
     [InlineData("matchSimulation.widthFactors")]
     [InlineData("matchSimulation.tacticalTension")]
     [InlineData("tacticalAi.initialTactics")]
+    [InlineData("tacticalAi.clubProfiles")]
     [InlineData("worldGeneration")]
     [InlineData("worldGeneration.clubGeneration")]
     [InlineData("worldGeneration.contracts")]
@@ -923,6 +924,73 @@ public sealed class ParamsConfigTests
         node["injuries"]!["matchInjury"]!["maximumDaysHighContact"] = 7;
         var injuries = ParamsConfig.LoadJson(node.ToJsonString()).Injuries;
         Assert.Equal(7, injuries.MatchMaximumDaysHighContact);
+    }
+
+    [Fact]
+    public void LoadsProductionClubTacticalProfiles()
+    {
+        var p = ParamsConfig.Load(ParamsPath).TacticalAi.ClubProfiles; // Provisional, uncalibrated.
+        Assert.Equal(10, p.VariationRange);
+        Assert.Equal(4, p.Profiles.Count);
+        Assert.Equal((65, 40), (p.Profiles[SquadProfile.Favorite].Aggression, p.Profiles[SquadProfile.Favorite].Directness));
+        Assert.Equal((55, 45), (p.Profiles[SquadProfile.UpperHalf].Aggression, p.Profiles[SquadProfile.UpperHalf].Directness));
+        Assert.Equal((45, 55), (p.Profiles[SquadProfile.LowerHalf].Aggression, p.Profiles[SquadProfile.LowerHalf].Directness));
+        Assert.Equal((40, 65), (p.Profiles[SquadProfile.RelegationCandidate].Aggression, p.Profiles[SquadProfile.RelegationCandidate].Directness));
+    }
+
+    [Fact]
+    public void LoadsProductionInitialMorale() =>
+        Assert.Equal(70, ParamsConfig.Load(ParamsPath).Morale.Initial);
+
+    [Theory]
+    [InlineData("variationRange", "-1")]
+    [InlineData("variationRange", "51")]
+    [InlineData("variationRange", "10.5")]
+    [InlineData("variationRange", "\"10\"")]
+    [InlineData("profiles", "5")]
+    [InlineData("profiles", "[]")]
+    [InlineData("profiles.0.name", "\"Unknown\"")]
+    [InlineData("profiles.1.name", "\"Favorite\"")]
+    [InlineData("profiles.0.name", "5")]
+    [InlineData("profiles.0.aggression", "-1")]
+    [InlineData("profiles.0.aggression", "101")]
+    [InlineData("profiles.0.aggression", "50.5")]
+    [InlineData("profiles.3.directness", "101")]
+    public void RejectsInvalidClubTacticalProfiles(string path, string literal)
+    {
+        var node = JsonNode.Parse(File.ReadAllText(ParamsPath))!;
+        JsonNode target = node["tacticalAi"]!["clubProfiles"]!;
+        var segments = path.Split('.');
+        foreach (var segment in segments.Take(segments.Length - 1))
+            target = int.TryParse(segment, out var index) ? target[index]! : target[segment]!;
+        target[segments[^1]] = JsonNode.Parse(literal);
+        Assert.Throws<InvalidDataException>(() => ParamsConfig.LoadJson(node.ToJsonString()));
+    }
+
+    [Fact]
+    public void RejectsMissingClubTacticalProfileAndMissingSection()
+    {
+        var missingProfile = JsonNode.Parse(File.ReadAllText(ParamsPath))!;
+        missingProfile["tacticalAi"]!["clubProfiles"]!["profiles"]!.AsArray().RemoveAt(3);
+        Assert.Throws<InvalidDataException>(() => ParamsConfig.LoadJson(missingProfile.ToJsonString()));
+        var missingSection = JsonNode.Parse(File.ReadAllText(ParamsPath))!;
+        missingSection["tacticalAi"]!.AsObject().Remove("clubProfiles");
+        Assert.Throws<InvalidDataException>(() => ParamsConfig.LoadJson(missingSection.ToJsonString()));
+    }
+
+    [Theory]
+    [InlineData("70.5")]
+    [InlineData("-1")]
+    [InlineData("101")]
+    [InlineData("\"70\"")]
+    public void RejectsInvalidInitialMorale(string literal)
+    {
+        var node = JsonNode.Parse(File.ReadAllText(ParamsPath))!;
+        node["morale"]!["initial"] = JsonNode.Parse(literal);
+        Assert.Throws<InvalidDataException>(() => ParamsConfig.LoadJson(node.ToJsonString()));
+        var missing = JsonNode.Parse(File.ReadAllText(ParamsPath))!;
+        missing["morale"]!.AsObject().Remove("initial");
+        Assert.Throws<InvalidDataException>(() => ParamsConfig.LoadJson(missing.ToJsonString()));
     }
 
     [Fact]

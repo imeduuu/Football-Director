@@ -20,6 +20,7 @@ public sealed class SqliteSaveDatabaseTests
     [InlineData(3)]
     [InlineData(4)]
     [InlineData(5)]
+    [InlineData(6)]
     public void ConsecutiveMigrationsPreserveWorldDataFromEverySupportedVersion(int startingVersion)
     {
         var path = Path.Combine(Path.GetTempPath(), "bt-migration-" + Guid.NewGuid().ToString("N") + ".sqlite");
@@ -39,11 +40,12 @@ public sealed class SqliteSaveDatabaseTests
                     transaction.Commit();
                 }
                 if (startingVersion >= 2) Execute(connection, "INSERT INTO player_discipline(player_id,accumulation_group,yellow_count,service_competition_id,pending_matches,cause,origin_fixture_id,rule_version) VALUES('keep-player','league-yellow',3,'legacy-league',1,'directRed',NULL,'r1');");
+                if (startingVersion >= 6) Execute(connection, "UPDATE player_discipline SET discipline_id='keep-player:league-yellow:legacy-league', source_competition_id='legacy-league', rules_package_id='r1' WHERE player_id='keep-player';");
             }
             using (var save = SqliteSaveDatabase.Open(path))
             using (var check = save.Connection.CreateCommand())
             {
-                check.CommandText = "SELECT value FROM meta WHERE key='schema_version';"; Assert.Equal("6", check.ExecuteScalar());
+                check.CommandText = "SELECT value FROM meta WHERE key='schema_version';"; Assert.Equal("7", check.ExecuteScalar());
                 check.CommandText = "SELECT name FROM clubs WHERE club_id='keep-club';"; Assert.Equal("Keep Club", check.ExecuteScalar());
                 check.CommandText = "SELECT count(*) FROM players WHERE player_id='keep-player';"; Assert.Equal(1L, check.ExecuteScalar());
                 if (startingVersion >= 2)
@@ -63,6 +65,78 @@ public sealed class SqliteSaveDatabaseTests
         }
     }
 
+    [Fact]
+    public void V6SaveMigratesToV7WithoutDataLoss()
+    {
+        var path = Path.Combine(Path.GetTempPath(), "bt-migration-v6-" + Guid.NewGuid().ToString("N") + ".sqlite");
+        var tables = new[] { "meta", "clubs", "players", "player_attributes", "fixtures", "standings", "player_discipline", "world_generation" };
+        var before = new System.Collections.Generic.Dictionary<string, string>();
+        try
+        {
+            using (var connection = new SqliteConnection(new SqliteConnectionStringBuilder { DataSource = path, ForeignKeys = true, Pooling = false }.ToString()))
+            {
+                connection.Open();
+                Execute(connection, ReadResource(typeof(SqliteSaveDatabaseTests).Assembly, "schema_v1.sql"));
+                Execute(connection, "INSERT INTO meta(key,value) VALUES('schema_version','1');");
+                var suffixes = new[] { "matchday_closure.sql", "match_input_snapshots.sql", "knockout_match_inputs.sql", "match_event_records.sql", "versioned_discipline.sql" };
+                for (var next = 2; next <= 6; next++)
+                {
+                    using var transaction = connection.BeginTransaction();
+                    Execute(connection, ReadResource(typeof(SqliteSaveDatabase).Assembly, $"{next:000}_" + suffixes[next - 2]), transaction);
+                    Execute(connection, $"UPDATE meta SET value='{next}' WHERE key='schema_version';", transaction);
+                    transaction.Commit();
+                }
+                Execute(connection, @"INSERT INTO meta(key,value) VALUES('extra_key','extra value');
+INSERT INTO world_generation(world_id,seed_world,generator_version) VALUES(1,'42','legacy-gen');
+INSERT INTO clubs(club_id,name,nationality) VALUES('c1','Club One','Lumenia'),('c2','Club Two','Lumenia');
+INSERT INTO players(player_id,club_id,full_name,age,nationality,position,ovr) VALUES('p1','c1','Player One',21,'Lumenia','ST',64),('p2','c2','Player Two',30,'Lumenia','GK',58);
+INSERT INTO player_attributes(player_id,attribute,value) VALUES('p1','FIN',70),('p1','VEL',66),('p2','POR',61);
+INSERT INTO fixtures(fixture_id,season_id,round_no,home_club_id,away_club_id,scheduled_day) VALUES('f1','s1',1,'c1','c2',3);
+INSERT INTO standings(season_id,club_id,played,won,drawn,lost,goals_for,goals_against,points) VALUES('s1','c1',1,1,0,0,2,1,3),('s1','c2',1,0,0,1,1,2,0);
+INSERT INTO player_discipline(player_id,accumulation_group,yellow_count,service_competition_id,pending_matches,cause,origin_fixture_id,rule_version,discipline_id,source_competition_id,rules_package_id) VALUES('p1','league-yellow',3,'league',1,'directRed',NULL,'r1','p1:league-yellow:league','league','r1');");
+                foreach (var table in tables) before[table] = Dump(connection, table, table == "players" ? "player_id,club_id,full_name,age,nationality,position,ovr,fit,morale" : table == "world_generation" ? "world_id,seed_world,generator_version" : "*");
+            }
+            using (var save = SqliteSaveDatabase.Open(path))
+            using (var check = save.Connection.CreateCommand())
+            {
+                foreach (var table in tables)
+                {
+                    var after = Dump(save.Connection, table, table == "players" ? "player_id,club_id,full_name,age,nationality,position,ovr,fit,morale" : table == "world_generation" ? "world_id,seed_world,generator_version" : "*");
+                    if (table == "meta") after = string.Join("\n", after.Split('\n').Where(row => !row.StartsWith("schema_version|", StringComparison.Ordinal)));
+                    var expected = table == "meta" ? string.Join("\n", before[table].Split('\n').Where(row => !row.StartsWith("schema_version|", StringComparison.Ordinal))) : before[table];
+                    Assert.Equal(expected, after);
+                }
+                check.CommandText = "SELECT value FROM meta WHERE key='schema_version';"; Assert.Equal("7", check.ExecuteScalar());
+                check.CommandText = "SELECT count(*) FROM world_generation WHERE club_pool_version IS NULL AND name_pool_version IS NULL AND squad_size IS NULL;"; Assert.Equal(1L, check.ExecuteScalar());
+                check.CommandText = "SELECT count(*) FROM players WHERE role IS NULL;"; Assert.Equal(2L, check.ExecuteScalar());
+                foreach (var table in new[] { "club_profiles", "staff", "player_positions", "player_visible_attributes", "player_hidden_attributes", "player_contracts", "club_squad_generation", "club_squad_starters" })
+                {
+                    check.CommandText = $"SELECT count(*) FROM {table};"; Assert.Equal(0L, check.ExecuteScalar());
+                }
+                check.CommandText = "PRAGMA integrity_check;"; Assert.Equal("ok", check.ExecuteScalar());
+                check.CommandText = "PRAGMA foreign_key_check;"; using (var rows = check.ExecuteReader()) Assert.False(rows.Read());
+            }
+        }
+        finally
+        {
+            if (File.Exists(path)) File.Delete(path);
+            if (File.Exists(path + "-wal")) File.Delete(path + "-wal");
+            if (File.Exists(path + "-shm")) File.Delete(path + "-shm");
+        }
+    }
+
+    private static string Dump(SqliteConnection connection, string table, string columns)
+    {
+        using var command = connection.CreateCommand();
+        command.CommandText = $"SELECT {columns} FROM {table};";
+        using var reader = command.ExecuteReader();
+        var rows = new System.Collections.Generic.List<string>();
+        while (reader.Read())
+            rows.Add(string.Join("|", Enumerable.Range(0, reader.FieldCount).Select(i => reader.IsDBNull(i) ? "<null>" : Convert.ToString(reader.GetValue(i), System.Globalization.CultureInfo.InvariantCulture))));
+        rows.Sort(StringComparer.Ordinal);
+        return string.Join("\n", rows);
+    }
+
     private static string ReadResource(Assembly assembly, string suffix)
     {
         var name = assembly.GetManifestResourceNames().Single(x => x.EndsWith(suffix, StringComparison.Ordinal));
@@ -80,7 +154,7 @@ public sealed class SqliteSaveDatabaseTests
             using var save = SqliteSaveDatabase.Open(path);
             using var command = save.Connection.CreateCommand();
             command.CommandText = "SELECT value FROM meta WHERE key='schema_version';";
-            Assert.Equal("6", command.ExecuteScalar());
+            Assert.Equal("7", command.ExecuteScalar());
             command.CommandText = "SELECT is_knockout FROM fixture_match_context WHERE 0;";
             command.CommandText = "PRAGMA foreign_keys;";
             Assert.Equal(1L, command.ExecuteScalar());

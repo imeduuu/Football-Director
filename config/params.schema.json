@@ -70,10 +70,11 @@
     },
     "morale": {
       "type": "object", "additionalProperties": false,
-      "required": ["minimum", "maximum"],
+      "required": ["minimum", "maximum", "initial"],
       "properties": {
         "minimum": { "type": "number", "minimum": 0, "maximum": 100 },
-        "maximum": { "type": "number", "minimum": 0, "maximum": 100 }
+        "maximum": { "type": "number", "minimum": 0, "maximum": 100 },
+        "initial": { "type": "integer", "minimum": 0, "maximum": 100 }
       }
     },
     "ageRecoveryFactors": {
@@ -202,7 +203,7 @@
     },
     "tacticalAi": {
       "type": "object", "additionalProperties": false,
-      "required": ["firstReactionMinute", "secondReactionMinute", "raiseWhenLosingMinimumAggression", "lowerWhenWinningMaximumAggression", "doublePressingMinimumAggression", "losingMentalityStepFirst", "losingMentalityStepSecond", "losingPressingStep", "losingPressingStepAggressive", "winningMentalityStep", "winningPressingStep", "defaultFormationSuitability", "initialTactics"],
+      "required": ["firstReactionMinute", "secondReactionMinute", "raiseWhenLosingMinimumAggression", "lowerWhenWinningMaximumAggression", "doublePressingMinimumAggression", "losingMentalityStepFirst", "losingMentalityStepSecond", "losingPressingStep", "losingPressingStepAggressive", "winningMentalityStep", "winningPressingStep", "defaultFormationSuitability", "clubProfiles", "initialTactics"],
       "properties": {
         "firstReactionMinute": { "type": "integer", "minimum": 1, "maximum": 90 },
         "secondReactionMinute": { "type": "integer", "minimum": 1, "maximum": 90 },
@@ -216,6 +217,25 @@
         "winningMentalityStep": { "type": "integer", "minimum": 1, "maximum": 4 },
         "winningPressingStep": { "type": "integer", "minimum": 1, "maximum": 3 },
         "defaultFormationSuitability": { "type": "number" },
+        "clubProfiles": {
+          "type": "object", "additionalProperties": false,
+          "required": ["variationRange", "profiles"],
+          "properties": {
+            "variationRange": { "type": "integer", "minimum": 0, "maximum": 50 },
+            "profiles": {
+              "type": "array", "minItems": 4, "maxItems": 4,
+              "items": {
+                "type": "object", "additionalProperties": false,
+                "required": ["name", "aggression", "directness"],
+                "properties": {
+                  "name": { "enum": ["Favorite", "UpperHalf", "LowerHalf", "RelegationCandidate"] },
+                  "aggression": { "type": "integer", "minimum": 0, "maximum": 100 },
+                  "directness": { "type": "integer", "minimum": 0, "maximum": 100 }
+                }
+              }
+            }
+          }
+        },
         "initialTactics": {
           "type": "object", "additionalProperties": false,
           "required": ["homeIndexBonus", "awayIndexBonus", "indexPerOvrPoint", "indexOvrTermCap", "mentalityDefensiveBelow", "mentalityAttackingFrom", "pressingMediumFrom", "pressingHighFrom", "pressingGegenpressingFrom", "directnessPerOvrPoint", "directnessOvrTermCap", "passingShortFrom", "passingMixedFrom", "passingDirectFrom", "passingLongFrom", "widthWideFromOvrDifference", "widthNarrowAtOrBelowOvrDifference"],

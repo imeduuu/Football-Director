@@ -107,7 +107,7 @@ public sealed class ParamsConfig
             EnsureRequiredProperties(document.RootElement, "version", "fitness", "morale", "ageRecoveryFactors", "boardConfidence", "attributeGeneration", "squadGeneration", "expectedPoints", "positionalFamiliarity", "lineupSelection", "effectivePerformance", "matchSimulation", "worldGeneration", "injuries", "tacticalAi");
             var root = document.RootElement;
             EnsureRequiredProperties(root.GetProperty("fitness"), "minimum", "maximum", "preseasonTarget");
-            EnsureRequiredProperties(root.GetProperty("morale"), "minimum", "maximum");
+            EnsureRequiredProperties(root.GetProperty("morale"), "minimum", "maximum", "initial");
             foreach (var band in root.GetProperty("ageRecoveryFactors").EnumerateArray())
                 EnsureRequiredProperties(band, "maximumAge", "factor");
             EnsureRequiredProperties(root.GetProperty("boardConfidence"), "minimum", "maximum", "initial",
@@ -169,7 +169,7 @@ public sealed class ParamsConfig
 
         return new ParamsConfig(dto.Version!,
             new FitnessParams(dto.Fitness!.Minimum, dto.Fitness.Maximum, dto.Fitness.PreseasonTarget),
-            new MoraleParams(dto.Morale!.Minimum, dto.Morale.Maximum),
+            new MoraleParams(dto.Morale!.Minimum, dto.Morale.Maximum, dto.Morale.Initial),
             Array.AsReadOnly(dto.AgeRecoveryFactors!.Select(x => new AgeRecoveryFactor(x.MaximumAge, x.Factor)).ToArray()),
             new BoardConfidenceParams(dto.BoardConfidence!.Minimum, dto.BoardConfidence.Maximum,
                 dto.BoardConfidence.Initial, dto.BoardConfidence.LeagueWeight, dto.BoardConfidence.CupWeight,
@@ -335,7 +335,7 @@ public sealed class ParamsConfig
         EnsureExactProperties(element, "tacticalAi", "firstReactionMinute", "secondReactionMinute", "raiseWhenLosingMinimumAggression",
             "lowerWhenWinningMaximumAggression", "doublePressingMinimumAggression", "losingMentalityStepFirst",
             "losingMentalityStepSecond", "losingPressingStep", "losingPressingStepAggressive", "winningMentalityStep",
-            "winningPressingStep", "defaultFormationSuitability", "initialTactics");
+            "winningPressingStep", "defaultFormationSuitability", "clubProfiles", "initialTactics");
         int I(string name) => ReadInt32(element.GetProperty(name), "tacticalAi." + name);
         var firstMinute = I("firstReactionMinute");
         var secondMinute = I("secondReactionMinute");
@@ -360,7 +360,46 @@ public sealed class ParamsConfig
             throw new InvalidDataException("Invalid parameter configuration: tacticalAi.defaultFormationSuitability must be finite.");
         return new TacticalAiParams(firstMinute, secondMinute, raiseMinimum, lowerMaximum, doublePressingMinimum,
             losingMentalityFirst, losingMentalitySecond, losingPressing, losingPressingAggressive, winningMentality,
-            winningPressing, defaultSuitability, ParseInitialTactics(element.GetProperty("initialTactics")));
+            winningPressing, defaultSuitability, ParseInitialTactics(element.GetProperty("initialTactics")),
+            ParseClubTacticalProfiles(element.GetProperty("clubProfiles")));
+    }
+
+    private static ClubTacticalProfileParams ParseClubTacticalProfiles(JsonElement element)
+    {
+        const string path = "tacticalAi.clubProfiles";
+        if (element.ValueKind != JsonValueKind.Object)
+            throw new InvalidDataException($"Invalid parameter configuration: {path} must be an object.");
+        EnsureExactProperties(element, path, "variationRange", "profiles");
+        var range = ReadInt32(element.GetProperty("variationRange"), path + ".variationRange");
+        if (range is < 0 or > 50)
+            throw new InvalidDataException($"Invalid parameter configuration: {path}.variationRange must be within [0,50].");
+        var items = element.GetProperty("profiles");
+        if (items.ValueKind != JsonValueKind.Array)
+            throw new InvalidDataException($"Invalid parameter configuration: {path}.profiles must be an array.");
+        var profiles = new Dictionary<SquadProfile, ClubTacticalBase>();
+        foreach (var item in items.EnumerateArray())
+        {
+            if (item.ValueKind != JsonValueKind.Object)
+                throw new InvalidDataException($"Invalid parameter configuration: each {path}.profiles entry must be an object.");
+            EnsureExactProperties(item, path + ".profiles[]", "name", "aggression", "directness");
+            var nameElement = item.GetProperty("name");
+            if (nameElement.ValueKind != JsonValueKind.String)
+                throw new InvalidDataException($"Invalid parameter configuration: {path}.profiles[].name must be a string.");
+            var name = nameElement.GetString()!;
+            if (!Enum.TryParse<SquadProfile>(name, false, out var profile) || !Enum.IsDefined(typeof(SquadProfile), profile))
+                throw new InvalidDataException($"Invalid parameter configuration: unknown club tactical profile '{name}'.");
+            if (profiles.ContainsKey(profile))
+                throw new InvalidDataException($"Invalid parameter configuration: duplicate club tactical profile '{name}'.");
+            var aggression = ReadInt32(item.GetProperty("aggression"), path + ".profiles[].aggression");
+            var directness = ReadInt32(item.GetProperty("directness"), path + ".profiles[].directness");
+            if (aggression is < 0 or > 100 || directness is < 0 or > 100)
+                throw new InvalidDataException($"Invalid parameter configuration: {path} aggression and directness must be within [0,100].");
+            profiles.Add(profile, new ClubTacticalBase(aggression, directness));
+        }
+        foreach (SquadProfile profile in Enum.GetValues(typeof(SquadProfile)))
+            if (!profiles.ContainsKey(profile))
+                throw new InvalidDataException($"Invalid parameter configuration: {path} is missing profile '{profile}'.");
+        return new ClubTacticalProfileParams(range, profiles);
     }
 
     private static InitialTacticsParams ParseInitialTactics(JsonElement element)
@@ -702,6 +741,7 @@ public sealed class ParamsConfig
         Require(fitness.Minimum <= fitness.Maximum, "fitness.minimum must not exceed fitness.maximum.");
         Require(InRange(fitness.PreseasonTarget, fitness.Minimum, fitness.Maximum), "fitness.preseasonTarget must be within its range.");
         Require(morale.Minimum <= morale.Maximum, "morale.minimum must not exceed morale.maximum.");
+        Require(InRange(morale.Initial, morale.Minimum, morale.Maximum), "morale.initial must be within its range.");
 
         int? previousAge = null;
         var hasOpenEndedBand = false;
@@ -938,7 +978,7 @@ public sealed class ParamsConfig
     }
 
     private sealed class FitnessDto { public double Minimum { get; set; } public double Maximum { get; set; } public double PreseasonTarget { get; set; } }
-    private sealed class MoraleDto { public double Minimum { get; set; } public double Maximum { get; set; } }
+    private sealed class MoraleDto { public double Minimum { get; set; } public double Maximum { get; set; } public int Initial { get; set; } }
     private sealed class AgeRecoveryDto { public int? MaximumAge { get; set; } public double Factor { get; set; } }
     private sealed class BoardConfidenceDto
     {
@@ -1134,7 +1174,8 @@ public sealed class TacticalAiParams
     internal TacticalAiParams(int firstReactionMinute, int secondReactionMinute, int raiseWhenLosingMinimumAggression,
         int lowerWhenWinningMaximumAggression, int doublePressingMinimumAggression, int losingMentalityStepFirst,
         int losingMentalityStepSecond, int losingPressingStep, int losingPressingStepAggressive, int winningMentalityStep,
-        int winningPressingStep, double defaultFormationSuitability, InitialTacticsParams initialTactics)
+        int winningPressingStep, double defaultFormationSuitability, InitialTacticsParams initialTactics,
+        ClubTacticalProfileParams clubProfiles)
     {
         FirstReactionMinute = firstReactionMinute; SecondReactionMinute = secondReactionMinute;
         RaiseWhenLosingMinimumAggression = raiseWhenLosingMinimumAggression;
@@ -1145,6 +1186,7 @@ public sealed class TacticalAiParams
         WinningMentalityStep = winningMentalityStep; WinningPressingStep = winningPressingStep;
         DefaultFormationSuitability = defaultFormationSuitability;
         InitialTactics = initialTactics;
+        ClubProfiles = clubProfiles;
     }
     /// <summary>Minute of the first score check; the planner evaluates the score only here and at <see cref="SecondReactionMinute"/>.</summary>
     public int FirstReactionMinute { get; }
@@ -1165,6 +1207,30 @@ public sealed class TacticalAiParams
     public double DefaultFormationSuitability { get; }
     /// <summary>Initial-tactics rule by manager profile (GDD 21, "Initial tactics").</summary>
     public InitialTacticsParams InitialTactics { get; }
+    /// <summary>Base tactical profile per club squad profile and the per-club hash variation range (GDD 21).</summary>
+    public ClubTacticalProfileParams ClubProfiles { get; }
+}
+
+/// <summary>Provisional, uncalibrated base aggression/directness per club profile plus the maximum per-club deterministic offset.</summary>
+public sealed class ClubTacticalProfileParams
+{
+    internal ClubTacticalProfileParams(int variationRange, IReadOnlyDictionary<SquadProfile, ClubTacticalBase> profiles)
+    {
+        VariationRange = variationRange;
+        var copy = new SortedDictionary<SquadProfile, ClubTacticalBase>();
+        foreach (var pair in profiles) copy.Add(pair.Key, pair.Value);
+        Profiles = new System.Collections.ObjectModel.ReadOnlyDictionary<SquadProfile, ClubTacticalBase>(copy);
+    }
+    /// <summary>Inclusive maximum absolute offset applied to each base value.</summary>
+    public int VariationRange { get; }
+    public IReadOnlyDictionary<SquadProfile, ClubTacticalBase> Profiles { get; }
+}
+
+public sealed class ClubTacticalBase
+{
+    internal ClubTacticalBase(int aggression, int directness) { Aggression = aggression; Directness = directness; }
+    public int Aggression { get; }
+    public int Directness { get; }
 }
 
 /// <summary>
@@ -1267,9 +1333,11 @@ public sealed class FitnessParams
 }
 public sealed class MoraleParams
 {
-    internal MoraleParams(double minimum, double maximum) { Minimum = minimum; Maximum = maximum; }
+    internal MoraleParams(double minimum, double maximum, int initial) { Minimum = minimum; Maximum = maximum; Initial = initial; }
     public double Minimum { get; }
     public double Maximum { get; }
+    /// <summary>Morale of every player of a newly generated world.</summary>
+    public int Initial { get; }
 }
 public sealed class AgeRecoveryFactor
 {

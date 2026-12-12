@@ -42,7 +42,7 @@
     ]
   },
   "fitness": { "minimum": 0, "maximum": 100, "preseasonTarget": 75 },
-  "morale": { "minimum": 0, "maximum": 100 },
+  "morale": { "minimum": 0, "maximum": 100, "initial": 70 },
   "ageRecoveryFactors": [
     { "maximumAge": 24, "factor": 1.05 },
     { "maximumAge": 29, "factor": 1.0 },
@@ -190,6 +190,15 @@
     "winningMentalityStep": 1,
     "winningPressingStep": 1,
     "defaultFormationSuitability": 0,
+    "clubProfiles": {
+      "variationRange": 10,
+      "profiles": [
+        { "name": "Favorite", "aggression": 65, "directness": 40 },
+        { "name": "UpperHalf", "aggression": 55, "directness": 45 },
+        { "name": "LowerHalf", "aggression": 45, "directness": 55 },
+        { "name": "RelegationCandidate", "aggression": 40, "directness": 65 }
+      ]
+    },
     "initialTactics": {
       "homeIndexBonus": 5,
       "awayIndexBonus": -5,
